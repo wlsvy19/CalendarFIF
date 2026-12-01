@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { Menu, app, dialog, globalShortcut, ipcMain, protocol } from 'electron';
+import { Menu, app, dialog, globalShortcut, ipcMain, protocol, shell } from 'electron';
 import { CH, type SystemPatch, type SystemState } from './api';
 import { HotkeyManager } from './hotkeys';
 import { showAlarmWindow } from './alarmWindow';
@@ -7,6 +7,7 @@ import { handleAlarm, parseBool, parseDrag, parsePoint, parseSystemPatch } from 
 import type { MenuAction, MenuState } from './menu';
 import { resolveRuntime } from './runtime';
 import { guardLoginItem, runSmoke } from './smoke';
+import { ensureStartMenuShortcut } from './startMenu';
 import { startupAction, tryLoginItem } from './startup';
 import { buildMenu, createTray, destroyTray, refreshTray } from './tray';
 import {
@@ -177,6 +178,23 @@ if (!app.requestSingleInstanceLock()) {
     if (startup.register === null || setLoginItem(startup.register)) {
       if (startup.save !== null) updateSettings({ startWithWindows: startup.save });
     }
+    // Windows 검색에 나오도록 시작 메뉴에 바로 가기를 둔다(꾸린 앱의 실제 실행에서만).
+    ensureStartMenuShortcut({ manage: rt.manageLoginItem, appData: app.getPath('appData'), exePath: process.execPath }, {
+      readTarget: (path) => {
+        try {
+          return shell.readShortcutLink(path).target;
+        } catch {
+          return null;
+        }
+      },
+      write: (path, target) => {
+        try {
+          return shell.writeShortcutLink(path, 'create', { target, description: 'CalendarFIF 달력' });
+        } catch {
+          return false;
+        }
+      },
+    });
     applyHotkeys();
     events.onChange = refresh;
     events.onPageGone = () => {
