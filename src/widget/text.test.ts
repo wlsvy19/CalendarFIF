@@ -56,7 +56,15 @@ describe('wrapText', () => {
   });
   it('breaks exactly at a space', () => expect(wrapText('가나다 라마', 10, 30)).toEqual(['가나다', '라마']));
   it('breaks inside a word that is too wide', () => expect(wrapText('가나다라마바사', 10, 30)).toEqual(['가나다', '라마바', '사']));
-  it('stops when not even one character fits', () => expect(wrapText('가나', 10, 5)).toEqual([]));
+  // 달력(styles.css의 .wrap-lines .ln, word-break: normal)처럼 한글은 낱말 중간에서도 끊어 행을 채운다(2026-12-03).
+  it('fills the row by breaking between Hangul syllables', () => {
+    expect(wrapText('• 근게이동생 결혼', 10, 45)).toEqual(['• 근게이', '동생 결혼']);
+    expect(wrapText('등 시큐어코딩, 웹', 10, 60)).toEqual(['등 시큐어코', '딩, 웹']);
+  });
+  it('still keeps a Latin word whole when a space fits', () => {
+    expect(wrapText('가 karem', 10, 40)).toEqual(['가', 'karem']);
+  });
+  it('stops when not even one character fits',() => expect(wrapText('가나', 10, 5)).toEqual([]));
   it('fits every piece', () => {
     for (const piece of wrapText('이 스크립트를 한 번 실행해 Scriptable', 12, 60)) expect(estimateWidth(piece, 12)).toBeLessThanOrEqual(60);
   });

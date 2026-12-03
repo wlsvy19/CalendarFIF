@@ -49,7 +49,25 @@ export function capLines<T>(lines: T[], max: number): { shown: T[]; more: number
   return { shown: lines.slice(0, max - 1), more: lines.length - (max - 1) };
 }
 
-/** 폭을 넘는 줄을 여러 줄로 나눈다. 폭 안에 들어가는 마지막 공백에서 끊고, 공백이 없으면 낱말 안에서 끊는다. 한 글자도 안 들어가는 폭이면 거기서 멈춘다. */
+const isHangul = (ch: string | undefined): boolean => ch !== undefined && /[ᄀ-ᇿ㄰-㆏가-힣]/.test(ch);
+
+/**
+ * text를 end(코드 단위) 안에서 끊을 수 있는 마지막 자리. 공백의 앞뒤와 한글 두 글자 사이에서 끊는다(달력의 칸처럼:
+ * styles.css의 .wrap-lines .ln은 word-break: normal이라 한글은 낱말 중간에서도 접힌다). 앞에 글자가 남지 않는 자리는 빼고, 없으면 -1.
+ */
+function lastBreak(text: string, end: number): number {
+  for (let p = end; p > 0; p--) {
+    const a = text[p - 1];
+    const b = text[p];
+    if ((a === ' ' || b === ' ' || (isHangul(a) && isHangul(b))) && text.slice(0, p).trim() !== '') return p;
+  }
+  return -1;
+}
+
+/**
+ * 폭을 넘는 줄을 여러 줄로 나눈다. 폭 안에 들어가는 마지막 끊을 자리(공백, 한글 글자 사이)에서 끊고, 없으면 낱말 안에서 끊는다.
+ * 한 글자도 안 들어가는 폭이면 거기서 멈춘다.
+ */
 export function wrapText(text: string, size: number, maxWidth: number): string[] {
   const out: string[] = [];
   let rest = text;
@@ -60,10 +78,10 @@ export function wrapText(text: string, size: number, maxWidth: number): string[]
       out.push(fit);
       break;
     }
-    const space = rest[fit.length] === ' ' ? fit.length : fit.lastIndexOf(' ');
-    if (space > 0) {
-      out.push(rest.slice(0, space).trimEnd());
-      rest = rest.slice(space + 1).trimStart();
+    const cut = lastBreak(rest, fit.length);
+    if (cut > 0) {
+      out.push(rest.slice(0, cut).trimEnd());
+      rest = rest.slice(cut).trimStart();
     } else {
       out.push(fit);
       rest = rest.slice(fit.length);
