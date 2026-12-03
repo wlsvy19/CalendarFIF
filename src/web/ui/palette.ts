@@ -31,10 +31,12 @@ function swallowClickOf(down: Event): void {
  * 배경 색 상자. 단추(anchor) 위에 뜨고(공간이 없으면 아래), 시트 안에 붙는다. 그래서 시트의 끌어 닫기와 가림막 누르기가
  * 이 상자와 섞이지 않는다. colors의 ''는 "없음"이다. 고르면 onPick 뒤 onClose, 바깥을 누르거나 Esc면 onClose만 부른다.
  * 바깥을 처음 누르면 상자만 닫힌다: 그 누르기는 밑의 가림막(편집 화면 닫기)이나 다른 단추에 닿지 않는다.
+ * passOutside면 시트 밖을 누른 것은 삼키지 않는다: 상자를 닫고 그 누르기가 가림막에 가서 편집 화면도 닫힌다(PC 앱의 쪽지.
+ * 2026-12-03 사용자: "바깥영역 누르면 바로 메모 닫히게 해"). 시트 안의 다른 곳을 누르면 전처럼 상자만 닫힌다.
  */
 export function mountPalette(
   anchor: HTMLElement,
-  opts: { colors: string[]; current: string; onPick(color: string): void; onClose(by?: 'outside'): void },
+  opts: { colors: string[]; current: string; onPick(color: string): void; onClose(by?: 'outside'): void; passOutside?: boolean },
 ): { el: HTMLElement; destroy(): void } {
   const el = document.createElement('div');
   el.className = 'palette';
@@ -101,7 +103,8 @@ export function mountPalette(
   const onOutside = (e: Event): void => {
     const t = e.target as Node | null;
     if (t && (el.contains(t) || anchor.contains(t))) return;
-    swallowClickOf(e);
+    const sheet = anchor.closest('.sheet');
+    if (!(opts.passOutside && sheet && t && !sheet.contains(t))) swallowClickOf(e);
     opts.onClose('outside');
   };
   // Esc는 상자만 닫는다. 시트까지 가면 편집 화면이 닫히므로 여기서 멈춘다.

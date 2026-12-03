@@ -778,6 +778,31 @@ describe('PC 앱의 쪽지 모양(누른 칸 위에 뜬다)', () => {
     root2.querySelector<HTMLElement>('.sheet')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(onCancel2).toHaveBeenCalled();
   });
+  it('배경 상자가 떠 있을 때 쪽지 바깥을 한 번 누르면 상자와 편집 화면이 같이 닫힌다 (2026-12-03)', () => {
+    document.documentElement.classList.add('desk');
+    const root = document.createElement('div');
+    document.body.append(root);
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+    mountEditor(root, { dateKey: '2026-11-10', value: { text: 'a', color: '' }, onSave, onCancel }, { anchor: { left: 165, top: 108, width: 173, height: 184 } });
+    const sheet = root.querySelector<HTMLElement>('.sheet')!;
+    const scrim = root.querySelector<HTMLElement>('.scrim')!;
+    sheet.querySelector('textarea')!.value = 'a\nb';
+    // 쪽지 안(메모 칸)을 누르면 상자만 닫힌다
+    sheet.querySelector<HTMLElement>('button.tool.color')!.click();
+    expect(sheet.querySelector('.palette')).not.toBeNull();
+    const area = sheet.querySelector('textarea')!;
+    area.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    area.click();
+    expect([sheet.querySelector('.palette'), onSave.mock.calls.length]).toEqual([null, 0]);
+    // 쪽지 바깥(덮개)을 누르면 상자를 닫고 그 누르기로 저장하고 닫는다
+    sheet.querySelector<HTMLElement>('button.tool.color')!.click();
+    expect(sheet.querySelector('.palette')).not.toBeNull();
+    scrim.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    scrim.click();
+    expect(sheet.querySelector('.palette')).toBeNull();
+    expect(onSave).toHaveBeenCalledWith({ text: 'a\nb', color: '' });
+  });
   it('자리를 주지 않으면(웹, 폰) 전과 같다', () => {
     const { root } = mount({ text: 'a', color: '' });
     const sheet = root.querySelector<HTMLElement>('.sheet')!;

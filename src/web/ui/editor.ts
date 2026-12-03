@@ -414,6 +414,7 @@ export function mountEditor(
     palette = mountPalette(colorBtn, {
       colors,
       current: color,
+      passOutside: pop !== undefined,
       onPick: (c) => {
         color = c;
         paintColor();
