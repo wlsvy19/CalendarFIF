@@ -142,6 +142,7 @@ function stackHtml(s: StackNode, theme: Theme, placement: string): string {
     s.padding ? `padding:${s.padding[0]}px ${s.padding[3]}px ${s.padding[2]}px ${s.padding[1]}px` : '',
     s.background ? `background:${s.background[theme]}` : '',
     s.radius !== undefined ? `border-radius:${s.radius}px` : '',
+    s.border ? `box-shadow:inset 0 0 0 ${s.border.width}px ${s.border.color[theme]}` : '',
   ].filter(Boolean).join(';');
   return `<div style="${style}">${s.children.map((c) => nodeHtml(c, s.dir, theme)).join('')}</div>`;
 }

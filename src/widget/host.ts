@@ -39,6 +39,9 @@ export type WidgetStackLike = WidgetContainerLike & {
   spacing: number;
   backgroundColor: unknown;
   cornerRadius: number;
+  /** 테두리(Scriptable의 WidgetStack.borderWidth, borderColor). */
+  borderWidth: number;
+  borderColor: unknown;
   /** 고정 크기(Scriptable의 Size). */
   size: unknown;
   setPadding(top: number, leading: number, bottom: number, trailing: number): void;

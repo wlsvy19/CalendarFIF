@@ -108,6 +108,18 @@ function drawCell(c: Ctx, cell: GridCell, x: number, y: number, w: number, h: nu
   const color = validColor(day);
   const hasColor = color !== '';
   pushRect(draws, x, y, w, h, hasColor ? dayBackground(color, theme) : p.surface);
+  // 오늘 칸은 웹앱의 칸처럼 강조색 테두리를 안쪽에 두른다(tree.ts의 dayCell과 같다).
+  if (cell.dateKey === today) {
+    const bw = 1.5 * s;
+    const i = bw / 2;
+    const edge = (x1: number, y1: number, x2: number, y2: number): void => {
+      draws.push({ kind: 'line', x1: r2(x1), y1: r2(y1), x2: r2(x2), y2: r2(y2), color: p.accent, width: r2(bw) });
+    };
+    edge(x, y + i, x + w, y + i);
+    edge(x, y + h - i, x + w, y + h - i);
+    edge(x + i, y, x + i, y + h);
+    edge(x + w - i, y, x + w - i, y + h);
+  }
 
   const pad = 3 * s;
   const innerW = w - 2 * pad;

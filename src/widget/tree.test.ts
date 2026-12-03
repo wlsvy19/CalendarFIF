@@ -335,7 +335,7 @@ describe('모든 나무', () => {
     text: ['kind', 'text', 'size', 'weight', 'color', 'opacity', 'lines', 'minScale'],
     spacer: ['kind', 'length'],
     icon: ['kind', 'symbol', 'size', 'color', 'opacity', 'fallback'],
-    stack: ['kind', 'dir', 'children', 'spacing', 'padding', 'background', 'radius', 'align', 'size'],
+    stack: ['kind', 'dir', 'children', 'spacing', 'padding', 'background', 'radius', 'border', 'align', 'size'],
   };
 
   it('마디는 정해진 속성만 갖고, 고정 크기는 오늘 표시뿐이며, spacer.length는 null이거나 양수', () => {
@@ -350,6 +350,14 @@ describe('모든 나무', () => {
         }
       }
     }
+  });
+});
+
+describe('오늘 칸의 테두리(웹앱의 .cell.today와 같다)', () => {
+  it('오늘 칸에만 강조색 테두리를 두른다', () => {
+    const t = build('large', month({}));
+    expect(cellOf(t, 13).border).toEqual({ width: 1.5, color: pair('accent') });
+    expect(cells(t).filter((c) => c.border)).toHaveLength(1);
   });
 });
 

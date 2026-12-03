@@ -16,7 +16,7 @@ export type Dyn = { light: string; dark: string }; // 밝은 화면과 어두운
 export type Pad = [top: number, leading: number, bottom: number, trailing: number];
 export type TextNode = { kind: 'text'; text: string; size: number; weight: 'regular' | 'medium' | 'semibold' | 'bold'; color: Dyn; opacity?: number; lines: number; minScale?: number }; // lines: 줄 수 제한(0은 제한 없음)
 export type SpacerNode = { kind: 'spacer'; length: number | null }; // null은 남는 곳을 채운다
-export type StackNode = { kind: 'stack'; dir: 'h' | 'v'; children: Node[]; spacing?: number; padding?: Pad; background?: Dyn; radius?: number; align?: 'top' | 'center' | 'bottom'; size?: [width: number, height: number] }; // size: 고정 크기
+export type StackNode = { kind: 'stack'; dir: 'h' | 'v'; children: Node[]; spacing?: number; padding?: Pad; background?: Dyn; radius?: number; border?: { width: number; color: Dyn }; align?: 'top' | 'center' | 'bottom'; size?: [width: number, height: number] }; // size: 고정 크기, border: 안쪽 테두리
 /**
  * 작은 그림(알림의 종, 카운트다운의 모래시계). 웹앱의 칸이 줄 앞에 붙이는 것과 같은 모양이다: 선으로 그린 종, 글자와 같은 색.
  * Scriptable에서는 SF Symbols의 그림을 쓴다(symbol). 그림을 쓸 수 없으면 fallback(그림 글자)을 글자로 놓는다.
@@ -46,6 +46,7 @@ const DONE_MARK = '\u2713 ';
 /** 오늘 표시의 높이와 두 자리 날의 폭(pt). 11pt 굵은 숫자 두 개가 14pt쯤이다. */
 const TODAY_MARK_H = 15;
 const TODAY_MARK_W2 = 19;
+const TODAY_BORDER = 1.5;
 /** 날짜 숫자의 글자 크기(pt). */
 const DAY_NUMBER_SIZE = 11;
 /**
@@ -169,7 +170,9 @@ function dayCell(cell: GridCell, day: DayValue | undefined, today: string, lay: 
     if (more > 0) children.push(memo(`+${more}`, faded));
   }
   children.push(flex());
-  return { kind: 'stack', dir: 'v', padding: [2, 2, 2, 2], background: hasColor ? dayPair(color) : C.surface, children };
+  // 오늘 칸은 웹앱의 칸처럼 강조색 테두리를 두른다(styles.css의 .cell.today).
+  const border = cell.dateKey === today ? { border: { width: TODAY_BORDER, color: C.accent } } : {};
+  return { kind: 'stack', dir: 'v', padding: [2, 2, 2, 2], background: hasColor ? dayPair(color) : C.surface, ...border, children };
 }
 
 function weekRow(cells: GridCell[], month: MonthData, today: string, lay: CellLayout): StackNode {

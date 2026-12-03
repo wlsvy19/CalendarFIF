@@ -68,7 +68,17 @@
 }
 :root.desk .calendar .cell.rest { background: var(--desk-rest-bg); }
 :root.desk .calendar .cell[data-color] { background: color-mix(in srgb, var(--day-color) var(--desk-day-pct), transparent); }
-:root.desk .calendar .cell.today { box-shadow: inset 0 0 0 2px var(--desk-today); }
+/* 오늘: 3px 테두리 + 바깥 빛 + 엷은 물. 밝은 바탕화면에서도 보이게 바깥에 어두운 1px 선을 하나 더 둔다
+   (2026-12-03 사용자: "오늘날짜 테두리를 더 잘 부각되게"). 바깥 빛이 옆 칸에 가려지지 않게 위로 올린다. */
+:root.desk .calendar .cell.today {
+  position: relative;
+  z-index: 1;
+  box-shadow:
+    inset 0 0 0 3px var(--desk-today),
+    0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 0 14px 2px color-mix(in srgb, var(--desk-today) 65%, transparent);
+  background-image: linear-gradient(color-mix(in srgb, var(--desk-today) 16%, transparent), color-mix(in srgb, var(--desk-today) 16%, transparent));
+}
 :root.desk .calendar.month-gap .m-top { margin-top: 6px; }
 :root.desk .calendar.month-gap .m-left { margin-left: 6px; }
 

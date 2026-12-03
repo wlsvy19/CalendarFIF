@@ -11,7 +11,9 @@ type Line = Extract<Draw, { kind: 'line' }>;
 
 const rects = (s: Scene): Rect[] => s.draws.filter((d): d is Rect => d.kind === 'rect');
 const texts = (s: Scene): Text[] => s.draws.filter((d): d is Text => d.kind === 'text');
-const lines = (s: Scene): Line[] => s.draws.filter((d): d is Line => d.kind === 'line');
+const allLines = (s: Scene): Line[] => s.draws.filter((d): d is Line => d.kind === 'line');
+// 완료 줄의 가로줄. 오늘 칸의 테두리(강조색 선 넷)는 빼고 센다.
+const lines = (s: Scene): Line[] => allLines(s).filter((l) => l.color !== PALETTES.light.accent && l.color !== PALETTES.dark.accent);
 const sizeOf = (family: Family) => widgetSize({ width: 430, height: 932 }, family);
 
 const TODAY = '2026-11-13'; // 금요일
@@ -51,6 +53,19 @@ describe('large scene, November 2026', () => {
     expect(num.x + num.w).toBeLessThanOrEqual(pill.x + pill.w + 0.01);
     expect(estimateWidth('13', num.size)).toBeLessThanOrEqual(pill.w - 4);
     expect(rects(scene).filter((r) => r.radius === 7.5)).toHaveLength(1);
+  });
+
+  it('오늘 칸에 강조색 테두리(선 넷)를 안쪽에 두른다', () => {
+    const border = allLines(scene).filter((l) => l.color === p.accent);
+    expect(border).toHaveLength(4);
+    const pill = rects(scene).find((r) => r.radius === 7.5)!;
+    // 테두리가 두른 칸 안에 오늘의 숫자 표시가 있다.
+    const xs = border.flatMap((l) => [l.x1, l.x2]);
+    const ys = border.flatMap((l) => [l.y1, l.y2]);
+    expect(pill.x).toBeGreaterThanOrEqual(Math.min(...xs));
+    expect(pill.x + pill.w).toBeLessThanOrEqual(Math.max(...xs));
+    expect(pill.y).toBeGreaterThanOrEqual(Math.min(...ys));
+    expect(pill.y + pill.h).toBeLessThanOrEqual(Math.max(...ys));
   });
 
   it('mixes the day colour into the cell background', () => {
