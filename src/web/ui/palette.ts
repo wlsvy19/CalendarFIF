@@ -119,12 +119,25 @@ export function mountPalette(
   // 단추 위에 놓는다. 위에 공간이 모자라면 아래에 놓는다.
   const h = host.getBoundingClientRect();
   const a = anchor.getBoundingClientRect();
+  // 시트보다 넓으면 한 줄의 칸 수를 줄여 시트 안에 들인다. 2026-12-03 사용자: PC 앱의 쪽지 모양 편집 화면에서 상자가 커서 다 안 보였다.
+  if (el.offsetWidth > h.width - 16 && swatches[0]) {
+    const cs = getComputedStyle(el);
+    const gap = parseFloat(cs.columnGap) || 0;
+    const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0) * 2;
+    const size = swatches[0].offsetWidth;
+    if (size > 0) {
+      const cols = Math.max(3, Math.floor((h.width - 16 - pad + gap) / (size + gap)));
+      el.style.gridTemplateColumns = `repeat(${cols}, ${size}px)`;
+    }
+  }
   const width = el.offsetWidth;
+  const height = el.offsetHeight;
   const left = Math.max(8, Math.min(a.left - h.left, h.width - width - 8));
   el.style.left = `${left}px`;
-  const above = a.top - h.top >= el.offsetHeight + 12;
-  if (above) el.style.bottom = `${h.bottom - a.top + 8}px`;
-  else el.style.top = `${a.bottom - h.top + 8}px`;
+  // 단추 위에 놓고, 위가 모자라면 아래, 둘 다 모자라면 시트 안에서 가장 위에 놓는다(잘리지 않게).
+  if (a.top - h.top >= height + 12) el.style.bottom = `${h.bottom - a.top + 8}px`;
+  else if (h.bottom - a.bottom >= height + 12) el.style.top = `${a.bottom - h.top + 8}px`;
+  else el.style.top = `${Math.max(8, Math.min(a.top - h.top - height - 8, h.height - height - 8))}px`;
   (swatches.find((b) => b.tabIndex === 0) ?? swatches[0])?.focus({ preventScroll: true });
 
   return {

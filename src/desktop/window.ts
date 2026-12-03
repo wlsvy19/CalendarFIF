@@ -421,6 +421,11 @@ function startIconWatch(): void {
       deskClick(((m as { deskClick: unknown }).deskClick ?? {}) as { kind?: unknown; x?: unknown; y?: unknown });
       return;
     }
+    if (typeof m === 'object' && m !== null && 'deskPress' in m) {
+      // 편집 화면이 떠 있는 동안만 화면에 넘긴다: 창이 초점을 잃은 것이 누르기 때문인지 가린다(editor.ts).
+      if (windowState.interactive) sendCommand({ type: 'deskPress' });
+      return;
+    }
     if (typeof m === 'object' && m !== null && 'mouseTrace' in m) {
       deskMouse.trace.push(String((m as { mouseTrace: unknown }).mouseTrace).slice(0, 80));
       if (deskMouse.trace.length > 20) deskMouse.trace.shift();

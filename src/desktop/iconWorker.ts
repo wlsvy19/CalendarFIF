@@ -21,6 +21,7 @@ if (!isMainThread && (workerData as { role?: string } | null)?.role === 'mouse')
       (e: DeskEmit) => threadPort?.postMessage({ deskClick: e }),
       (message) => threadPort?.postMessage({ mouseError: message }),
       (line) => threadPort?.postMessage({ mouseTrace: line }),
+      () => threadPort?.postMessage({ deskPress: true }),
     );
   } catch (e) {
     threadPort?.postMessage({ mouseError: String(e instanceof Error ? e.message : e) });

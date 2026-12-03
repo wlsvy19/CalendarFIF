@@ -35,7 +35,7 @@ import { playDoneTone } from './desktop/tone';
 import { mountBlocked, type BlockedKind } from './ui/blocked';
 import { mountCalendar } from './ui/calendar';
 import { mountCloseHint } from './ui/closeHint';
-import { KEYBOARD_PROXY_CLASS, mountEditor, type EditorHandle } from './ui/editor';
+import { DESK_PRESS_EVENT, KEYBOARD_PROXY_CLASS, mountEditor, type EditorHandle } from './ui/editor';
 import { mountSettings } from './ui/settings';
 import { APP_VERSION } from './version';
 import { mountUsers } from './ui/users';
@@ -817,6 +817,9 @@ bridge?.onCommand((c) => {
       break;
     case 'deskClick':
       deskActions?.deskClick(c.kind, c.x, c.y);
+      break;
+    case 'deskPress':
+      window.dispatchEvent(new Event(DESK_PRESS_EVENT));
       break;
     case 'refocusText':
       // 창이 활성화되기 전에 초점을 받은 글 칸은 한/영 키가 듣지 않는다. 창이 앞에 왔으니 초점을 다시 준다(imeRefocus.ts).

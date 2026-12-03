@@ -245,6 +245,21 @@
 :root.desk .sheet.memo-pop .tool[aria-expanded="true"] { background: var(--paper-hover); color: var(--paper-ink); }
 :root.desk .sheet.memo-pop .tool .dot { top: auto; bottom: 4px; right: 4px; width: 7px; height: 7px; border: 1px solid rgba(0, 0, 0, 0.15); }
 :root.desk .sheet.memo-pop .tool .dot.none { display: none; }
+/*
+ * 배경 색 상자: 쪽지(칸 폭, 가장 작게 200px) 안에 다 들어가게 작게. 2026-12-03 사용자: "배경선택하는거 레이아웃이 너무 커서 다안보이거든".
+ * 34px 칸 6개(282px)는 쪽지 밖으로 나가 잘렸다. 22px 칸 6개면 178px. 그래도 넓으면 palette.ts가 한 줄의 칸 수를 줄인다.
+ */
+:root.desk .sheet.memo-pop .palette {
+  grid-template-columns: repeat(6, 22px);
+  gap: 6px;
+  padding: 8px;
+  border-color: var(--paper-edge);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 10px 24px -8px rgba(0, 0, 0, 0.4);
+}
+:root.desk .sheet.memo-pop .palette .swatch { width: 22px; height: 22px; }
+:root.desk .sheet.memo-pop .palette .swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--accent); }
 /* 다크 테마(설정 → 글꼴 및 색상 → 테마, 시스템 설정이면 Windows의 앱 모드): 검은 종이에 밝은 글. */
 :root.desk[data-theme="dark"] .sheet.memo-pop {
   --paper: #1e1e21;

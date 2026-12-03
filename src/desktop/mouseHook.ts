@@ -18,7 +18,13 @@ const GA_ROOT = 2;
 const BUTTONS: Record<number, DeskButton> = { 0x201: 'ldown', 0x202: 'lup', 0x204: 'rdown', 0x205: 'rup' };
 const DESKTOP_CLASSES = new Set(['Progman', 'WorkerW']);
 
-export function runMouseHook(state: Int32Array, emit: (e: DeskEmit) => void, report: (message: string) => void, trace: (line: string) => void): void {
+export function runMouseHook(
+  state: Int32Array,
+  emit: (e: DeskEmit) => void,
+  report: (message: string) => void,
+  trace: (line: string) => void,
+  press: () => void = () => {},
+): void {
   const koffi = require('koffi') as typeof import('koffi');
   const u32 = koffi.load('user32.dll');
   const k32 = koffi.load('kernel32.dll');
@@ -53,7 +59,16 @@ export function runMouseHook(state: Int32Array, emit: (e: DeskEmit) => void, rep
   let failures = 0;
   const proc = koffi.register((code: number, wParam: number, lParam: unknown): number | bigint => {
     if (code >= 0) {
-      const button = BUTTONS[Number(wParam)];
+      const w = Number(wParam);
+      // 어디서든 단추를 누르면 알린다(편집 화면이 창 밖 누르기로 닫히는지 가린다. 키로 초점이 옮겨 간 것과 구별한다).
+      if (w === 0x201 || w === 0x204 || w === 0x207) {
+        try {
+          press();
+        } catch {
+          // 알리지 못해도 마우스는 그대로 간다.
+        }
+      }
+      const button = BUTTONS[w];
       if (button) {
         try {
           const info = koffi.decode(lParam, MSLL) as { x: number; y: number; time: number };

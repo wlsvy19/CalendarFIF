@@ -322,11 +322,32 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
       }
     } else out.reopenedOther = 'no other cell';
   };
+  // 6) 누르기 없이 초점만 잃으면(PrtSc의 캡처 도구가 초점을 가져간다) 편집 화면을 닫지 않고, 그 뒤 창 밖을 누르면 저장하고 닫는다
+  // (editor.ts의 DESK_PRESS_EVENT. 2026-12-03 사용자: 배경 상자를 연 채 PrtSc를 눌렀는데 캡처에 안 떴다).
+  const outsideCheck = async (): Promise<void> => {
+    out.outsideEditor = await ensureEditor();
+    if (!out.outsideEditor) return;
+    await sleep(900); // 연 직후에는 초점을 잃어도 보지 않는다(DESK_BLUR_GRACE_MS)
+    const SetForegroundWindow = u32.func('int __stdcall SetForegroundWindow(intptr_t h)');
+    SetForegroundWindow(fake.hwnd);
+    out.keyBlurLostFocus = await until(() => !front(), 1500);
+    await sleep(900);
+    out.keptOnKeyBlur = await editorOpen();
+    await goTo(pt.x, pt.y);
+    await sleep(150);
+    // 가짜 바탕화면이 앞에 와서 그 자리를 덮었을 때만 누른다(이 창을 누르면 창 밖 누르기가 아니다).
+    out.outsidePointFake = rootAt(pt.x, pt.y) === fake.hwnd;
+    if (out.outsidePointFake) {
+      await send(mouse(0x0002), mouse(0x0004));
+      out.closedOnOutsidePress = await until(async () => !(await editorOpen()), 3000);
+    }
+  };
   if (!out.armed || !out.underIsFakeDesk) {
     // 흘려보내기가 안 되는 환경(2026-12-03 이 PC: 왼쪽 모니터)에서도 이 확인은 한다. 편집 화면은 두 번 누르기 사건으로 연다.
     out.editorOpened = (await js(win, `(() => { const c = document.elementFromPoint(${at.x}, ${at.y})?.closest('.grid.current .cell'); c?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return !!c; })()`).catch(() => false)) === true && (await until(editorOpen, 3000));
     if (out.editorOpened) await headCheck();
-  if (out.editorOpened) await reopenCheck();
+    if (out.editorOpened) await reopenCheck();
+    if (out.editorOpened) await outsideCheck();
     await restore();
     return { ...out, skipped: 'not armed or point not fake desktop' };
   }
@@ -394,6 +415,7 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
   }
   if (out.editorOpened) await headCheck();
   if (out.editorOpened) await reopenCheck();
+  if (out.editorOpened) await outsideCheck();
   out.fakeDeskEvents = fake.lines.slice(0, 20);
   out.hookErrors = deskMouse.errors;
   out.hookIgnored = deskMouse.ignored;
@@ -530,7 +552,7 @@ async function attach(_rt: Runtime, desk: Desk): Promise<Result> {
     secondInstance: instance.exitCode === 0 && instance.notified, bottomAsserts: bottomAssertsNormal <= 20,
     // 그 자리를 사용자의 창이 덮고 있어 마우스를 보내지 않았으면(skipped) 건너뛴 것으로 둔다.
     deskDrag: ime.skipped !== undefined || (ime.dragToDesk === true && ime.dragOpenedEditor === false), deskMenu: ime.skipped !== undefined || (ime.cellMenu === true && ime.rightSwallowed === true),
-    deskOpen: ime.skipped !== undefined || (ime.editorOpened === true && ime.foreground === true), imeKorean: ime.skipped !== undefined || ime.typedKorean === true, headNotSelected: ime.headSkipped === undefined || ime.headSkipped === '2-3', deskReopenOther: ime.reopenedOther === undefined || (ime.reopenFromEditor === true && ime.reopenedOther === true) || ime.reopenedOther === 'no other cell', mouseHookErrors: ime.hookErrors === undefined || ime.hookErrors === 0, freeMoveIgnored, iconsRead: icons.iconGrids > 0 && icons.iconErrors === 0, holeCut: icons.iconCount === 0 || (holeCut && passThroughToggled),
+    deskOpen: ime.skipped !== undefined || (ime.editorOpened === true && ime.foreground === true), imeKorean: ime.skipped !== undefined || ime.typedKorean === true, headNotSelected: ime.headSkipped === undefined || ime.headSkipped === '2-3', deskReopenOther: ime.reopenedOther === undefined || (ime.reopenFromEditor === true && ime.reopenedOther === true) || ime.reopenedOther === 'no other cell', deskKeyBlurKeeps: ime.keyBlurLostFocus !== true || ime.keptOnKeyBlur === true, deskOutsideCloses: ime.outsidePointFake !== true || ime.closedOnOutsidePress === true, mouseHookErrors: ime.hookErrors === undefined || ime.hookErrors === 0, freeMoveIgnored, iconsRead: icons.iconGrids > 0 && icons.iconErrors === 0, holeCut: icons.iconCount === 0 || (holeCut && passThroughToggled),
   };
   return { fields, checks };
 }

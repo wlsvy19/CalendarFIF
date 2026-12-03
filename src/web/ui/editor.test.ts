@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { playTone } from '../tones';
 import type { DayValue } from '../../core/types';
-import { KEYBOARD_DONE_MS, KEYBOARD_PROXY_CLASS, mountEditor, popRect } from './editor';
+import { DESK_PRESS_EVENT, KEYBOARD_DONE_MS, KEYBOARD_PROXY_CLASS, mountEditor, popRect } from './editor';
 import { swipeDown } from './fakeSwipe';
 import type { EventMap, EventRecord } from '../../core/events';
 
@@ -309,8 +309,12 @@ describe('PC 앱(html.desk)에서 바깥을 누르면', () => {
     vi.useFakeTimers();
     document.documentElement.classList.add('desk');
     const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const press = (): void => {
+      window.dispatchEvent(new Event(DESK_PRESS_EVENT));
+    };
     const early = mount({ text: 'a', color: '' });
     early.area.value = 'early';
+    press();
     window.dispatchEvent(new Event('blur'));
     vi.advanceTimersByTime(1000);
     expect(early.onSave).not.toHaveBeenCalled(); // 두 번 눌러 연 직후 바탕화면이 초점을 잠깐 가져가는 것
@@ -318,6 +322,7 @@ describe('PC 앱(html.desk)에서 바깥을 누르면', () => {
     typed.area.value = 'a\nb';
     vi.advanceTimersByTime(1000);
     window.dispatchEvent(new Event('blur'));
+    press(); // 훅의 알림은 초점이 빠진 뒤에 올 수도 있다
     vi.advanceTimersByTime(1000);
     expect(typed.onSave).toHaveBeenCalledWith({ text: 'a\nb', color: '' });
     // 초점이 금방 돌아오면(창 안의 다른 곳) 닫지 않는다
@@ -325,9 +330,26 @@ describe('PC 앱(html.desk)에서 바깥을 누르면', () => {
     back.area.value = 'back';
     vi.advanceTimersByTime(1000);
     focus.mockReturnValue(true);
+    press();
     window.dispatchEvent(new Event('blur'));
     vi.advanceTimersByTime(1000);
     expect(back.onSave).not.toHaveBeenCalled();
+    focus.mockRestore();
+  });
+  it('누르기 없이 초점만 잃으면(PrtSc의 캡처 도구) 닫지 않고, 그 뒤 창 밖을 누르면 닫는다 (2026-12-03)', () => {
+    vi.useFakeTimers();
+    document.documentElement.classList.add('desk');
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const ed = mount({ text: 'a', color: '' });
+    ed.area.value = 'shot';
+    vi.advanceTimersByTime(1000);
+    window.dispatchEvent(new Event('blur'));
+    vi.advanceTimersByTime(5000);
+    expect(ed.onSave).not.toHaveBeenCalled();
+    expect(ed.onCancel).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event(DESK_PRESS_EVENT));
+    vi.advanceTimersByTime(1000);
+    expect(ed.onSave).toHaveBeenCalledWith({ text: 'shot', color: '' });
     focus.mockRestore();
   });
   it('폰과 웹 화면에서는 창이 초점을 잃어도 닫지 않는다', () => {

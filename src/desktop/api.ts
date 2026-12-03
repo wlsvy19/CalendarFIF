@@ -34,7 +34,9 @@ export type DesktopCommand =
   /** 입력을 받는 창이 앞에 왔다: 글 칸의 초점을 다시 준다(한/영 키, src/web/desktop/imeRefocus.ts). */
   | { type: 'refocusText' }
   /** 마우스를 바탕화면으로 흘려보내는 동안 날짜 칸을 두 번 눌렀거나(open) 오른쪽으로 눌렀다(menu). 창 좌표(CSS 픽셀). */
-  | { type: 'deskClick'; kind: 'open' | 'menu'; x: number; y: number };
+  | { type: 'deskClick'; kind: 'open' | 'menu'; x: number; y: number }
+  /** 입력을 받는 동안 어디서든(창 밖 포함) 마우스 단추가 눌렸다(마우스 훅). 편집 화면이 창 밖 누르기와 키(PrtSc 등)를 가린다. */
+  | { type: 'deskPress' };
 
 export interface CalfifDesktop {
   setInteractive(on: boolean): void; // send CH.interactive

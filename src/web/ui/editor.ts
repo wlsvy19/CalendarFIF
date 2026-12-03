@@ -31,6 +31,10 @@ export const KEYBOARD_PROXY_CLASS = 'kbd-proxy';
 const DESK_BLUR_GRACE_MS = 700;
 /** PC 앱에서 창이 초점을 잃고 이만큼 기다려 돌아오지 않으면 저장하고 닫는다. */
 const DESK_BLUR_WAIT_MS = 150;
+/** PC 앱: 창이 초점을 잃은 때와 마우스 단추가 눌린 때가 이만큼 안이면 창 밖을 누른 것으로 본다. */
+const DESK_PRESS_NEAR_MS = 600;
+/** PC 앱: 메인의 마우스 훅이 어디서든 단추가 눌렸다고 알리면 window에 이 이름의 사건이 온다(main.ts의 deskPress). */
+export const DESK_PRESS_EVENT = 'calfif:desk-press';
 
 export type Rect = { left: number; top: number; width: number; height: number };
 /** PC 앱의 쪽지 모양 편집 화면의 가장 작은 폭과 높이, 창 가장자리에 남길 틈(px). */
@@ -533,18 +537,28 @@ export function mountEditor(
   // PC 앱: 창 밖(바탕화면, 다른 창)을 눌러 창이 초점을 잃어도 저장하고 닫는다. 날짜 칸을 두 번 눌러 연 직후에는 그 누름이
   // 바탕화면에도 가서 초점이 잠깐 빠질 수 있어 연 뒤 잠깐은 보지 않는다. 초점이 금방 돌아오면(창 안의 다른 곳) 닫지 않는다.
   // 알림·카운트다운 시트가 열린 동안은 그 시트의 저장을 기다린다.
+  // 누르기 없이 초점만 잃으면(PrtSc의 화면 캡처 도구, Alt+Tab) 닫지 않는다. 2026-12-03 사용자: 배경 상자를 연 채 PrtSc를 눌렀는데
+  // 캡처에 안 떴다(캡처 도구가 초점을 가져가 편집 화면이 닫혔다). 그 뒤 창 밖을 누르면 그때 닫는다.
   const openedAt = Date.now();
+  let pressedAt = -Infinity;
   let blurTimer: ReturnType<typeof setTimeout> | null = null;
-  const onWindowBlur = (): void => {
+  const checkOutside = (): void => {
     if (!isDesk() || finished || Date.now() - openedAt < DESK_BLUR_GRACE_MS) return;
     if (blurTimer !== null) clearTimeout(blurTimer);
     blurTimer = setTimeout(() => {
       blurTimer = null;
       if (finished || eventSheet !== null || document.hasFocus()) return;
+      if (Date.now() - pressedAt > DESK_PRESS_NEAR_MS) return;
       closeKeeping();
     }, DESK_BLUR_WAIT_MS);
   };
+  const onWindowBlur = (): void => checkOutside();
+  const onDeskPress = (): void => {
+    pressedAt = Date.now();
+    checkOutside();
+  };
   window.addEventListener('blur', onWindowBlur);
+  window.addEventListener(DESK_PRESS_EVENT, onDeskPress);
 
   return {
     close: closeKeeping,
@@ -553,6 +567,7 @@ export function mountEditor(
       area.removeEventListener('blur', onAreaBlur);
       if (doneTimer !== null) clearTimeout(doneTimer);
       window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener(DESK_PRESS_EVENT, onDeskPress);
       stopHeadSelect?.();
       if (blurTimer !== null) clearTimeout(blurTimer);
       document.removeEventListener('visibilitychange', keepIfHidden);
