@@ -28,6 +28,7 @@ import { makeDraggable, sessionMemory } from './desktop/dragSheet';
 import { mountDesktopSettings } from './desktop/settingsPages';
 import { mountCellMenu } from './desktop/cellMenu';
 import { mountIconHoles } from './desktop/iconHoles';
+import { cellKeyAt, createQuickReopen } from './desktop/quickReopen';
 import { refocusText } from './desktop/imeRefocus';
 import { Interactivity } from './desktop/interactive';
 import { playDoneTone } from './desktop/tone';
@@ -612,8 +613,37 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
   };
   // PC 앱: 바탕화면 아이콘 자리를 뚫고, 단추가 아닌 달력 위의 마우스를 바탕화면으로 보낸다(iconHoles.ts). 편집이나 설정이 떠 있거나
   // 위치 조정 중이거나 칸 메뉴나 년월 고르기가 떠 있으면 보내지 않는다. 창을 끌어 옮기는 것은 "위치 및 크기"의 조정 상태에서만 한다(adjust.ts).
-  const deskBusy = (): boolean => interactivity.active() || adjust !== null || cellMenu !== null || root.querySelector('.datepick') !== null;
+  // 편집 화면이 떠 있을 때 다른 칸을 두 번 누르면: 첫 누름이 편집 화면을 닫고, 두 번째 누름은 달력이 받아 그 칸을 연다(quickReopen.ts).
+  // 500ms는 Windows의 기본 두 번 누르기 시간이다.
+  const quickReopen = createQuickReopen(500);
+  const deskBusy = (): boolean =>
+    interactivity.active() || adjust !== null || cellMenu !== null || root.querySelector('.datepick') !== null || quickReopen.holding(performance.now());
   const deskHoles = bridge ? mountIconHoles(bridge, () => root.querySelector<HTMLElement>('.calendar'), deskBusy) : null;
+  if (DESKTOP) {
+    let release: ReturnType<typeof setTimeout> | null = null;
+    document.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      const now = performance.now();
+      if (editor) {
+        // 편집 화면의 바깥(덮개, 알림·카운트다운 시트의 덮개는 빼고)을 눌렀다: 덮개의 click이 저장하고 닫는다.
+        const outside = e.target instanceof Element && e.target.matches('.scrim:not(.event-scrim)') && !editor.handle.eventSheetOpen();
+        quickReopen.pressOutside(outside ? cellKeyAt(root, e.clientX, e.clientY) : null, now);
+        if (outside) {
+          if (release !== null) clearTimeout(release);
+          release = setTimeout(() => {
+            release = null;
+            deskHoles?.resync(); // 기다림이 끝나면 마우스를 다시 바탕화면으로 보낸다
+          }, 520);
+        }
+        return;
+      }
+      const key = quickReopen.press(cellKeyAt(root, e.clientX, e.clientY), now);
+      if (key && !deskBusy()) {
+        e.preventDefault();
+        openDay(key);
+      }
+    }, true);
+  }
   if (DESKTOP) {
     deskActions = {
       goToday: () => calendar.goToday(),

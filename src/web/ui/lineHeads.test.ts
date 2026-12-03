@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addHeads, removeHeadBefore, renumber, stripHeads, toggleDoneWithHeads } from './lineHeads';
+import { addHeads, plainSlice, removeHeadBefore, renumber, skipHeads, stripHeads, toggleDoneWithHeads } from './lineHeads';
 
 describe('편집 화면의 줄 머리', () => {
   it('줄마다 점이나 번호를 붙이고, 저장할 때는 뗀다', () => {
@@ -41,5 +41,40 @@ describe('편집 화면의 줄 머리', () => {
     expect([back.text, back.selStart]).toEqual(['• 회의\n• 운동', 4]);
     const n = toggleDoneWithHeads('1. a\n2. b', 0, 9, 'number');
     expect(n.text).toBe('1. [+]a\n2. [+]b');
+  });
+});
+
+describe('줄 머리를 고르지 않기 (2026-12-03)', () => {
+  const text = addHeads('PJT 빼서 적용\n정수기 필터', 'dot'); // "• PJT 빼서 적용\n• 정수기 필터", 머리는 두 글자
+  const line2 = text.indexOf('\n') + 1;
+  const same = (p: number) => ({ start: p, end: p });
+
+  it('머리부터 고른 줄은 머리 뒤부터 고른다', () => {
+    expect(skipHeads(text, { start: 0, end: line2 - 1 }, same(0), 'dot')).toEqual({ start: 2, end: line2 - 1 });
+  });
+  it('뒤 줄의 머리에서 끝나면 앞 줄의 끝까지만 고른다', () => {
+    expect(skipHeads(text, { start: 4, end: line2 + 1 }, same(4), 'dot')).toEqual({ start: 4, end: line2 - 1 });
+  });
+  it('머리를 누르거나 Home으로 간 커서는 머리 뒤에 둔다', () => {
+    expect(skipHeads(text, same(line2), same(line2 + 5), 'dot')).toEqual(same(line2 + 2));
+  });
+  it('머리 바로 뒤에서 왼쪽으로 가면 앞 줄의 끝으로 넘어간다', () => {
+    expect(skipHeads(text, same(line2 + 1), same(line2 + 2), 'dot')).toEqual(same(line2 - 1));
+  });
+  it('첫 줄의 머리 바로 뒤에서 왼쪽으로 가면 그대로 있다', () => {
+    expect(skipHeads(text, same(1), same(2), 'dot')).toEqual(same(2));
+  });
+  it('머리 밖의 범위는 그대로 둔다', () => {
+    expect(skipHeads(text, { start: 3, end: line2 + 4 }, same(3), 'dot')).toEqual({ start: 3, end: line2 + 4 });
+  });
+  it('번호 머리도 같다', () => {
+    const n = addHeads('가\n나', 'number'); // "1. 가\n2. 나"
+    expect(skipHeads(n, { start: 0, end: 4 }, same(0), 'number')).toEqual({ start: 3, end: 4 });
+  });
+  it('복사하는 글에는 머리를 넣지 않는다', () => {
+    expect(plainSlice(text, 0, text.length, 'dot')).toBe('PJT 빼서 적용\n정수기 필터');
+    expect(plainSlice(text, 6, line2 + 5, 'dot')).toBe('빼서 적용\n정수기');
+    const n = addHeads('가\n나', 'number'); // "1. 가\n2. 나"
+    expect(plainSlice(n, 0, n.length, 'number')).toBe('가\n나');
   });
 });

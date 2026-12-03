@@ -111,3 +111,42 @@ export function removeHeadBefore(text: string, pos: number, style: HeadStyle): {
   if (!m || m[0].length === 0 || pos !== lineStart + m[0].length) return null;
   return { text: text.slice(0, lineStart) + text.slice(pos), pos: lineStart };
 }
+
+/** 자리 pos가 든 줄의 시작과 그 줄 머리의 길이. */
+function headAt(text: string, pos: number, style: HeadStyle): { ls: number; len: number } {
+  const ls = text.lastIndexOf('\n', pos - 1) + 1;
+  return { ls, len: HEAD[style].exec(text.slice(ls, ls + 12))?.[0].length ?? 0 };
+}
+
+/**
+ * 고른 범위와 커서가 줄 머리 안에 걸리지 않게 옮긴다(2026-12-03 사용자: "셀렉트할때 좌측 점 또는 번호는 셀렉트 안되게 해", DesktopCal처럼).
+ * 시작이 머리 안이면 머리 뒤로, 끝이 뒤 줄의 머리 안이면 앞 줄의 끝으로 간다. 머리 바로 뒤에 있던 시작(커서)이 왼쪽으로 한 칸 와서
+ * 머리 안에 들어왔으면(왼쪽 화살표, Shift+왼쪽) 앞 줄의 끝으로 넘긴다. prev: 바로 앞의 범위.
+ */
+export function skipHeads(text: string, sel: { start: number; end: number }, prev: { start: number; end: number }, style: HeadStyle): { start: number; end: number } {
+  const h = headAt(text, sel.start, style);
+  let start = sel.start;
+  if (sel.start - h.ls < h.len) start = prev.start === h.ls + h.len && sel.start < prev.start && h.ls > 0 ? h.ls - 1 : h.ls + h.len;
+  if (sel.end === sel.start) return { start, end: start };
+  const t = headAt(text, sel.end, style);
+  let end = sel.end;
+  if (sel.end - t.ls < t.len) end = t.ls > start ? t.ls - 1 : t.ls + t.len;
+  return { start, end: Math.max(start, end) };
+}
+
+/** 글의 [start, end)에서 줄 머리를 뺀 것. 고른 글을 복사할 때 쓴다(머리는 편집 화면에만 있는 것이다). */
+export function plainSlice(text: string, start: number, end: number, style: HeadStyle): string {
+  let out = '';
+  let ls = text.lastIndexOf('\n', start - 1) + 1;
+  while (ls <= end) {
+    const nl = text.indexOf('\n', ls);
+    const le = nl === -1 ? text.length : nl;
+    const len = HEAD[style].exec(text.slice(ls, le))?.[0].length ?? 0;
+    const from = Math.max(start, ls + len);
+    const to = Math.min(end, nl === -1 ? le : le + 1);
+    if (to > from) out += text.slice(from, to);
+    if (nl === -1) break;
+    ls = nl + 1;
+  }
+  return out;
+}

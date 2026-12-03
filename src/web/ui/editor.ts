@@ -7,7 +7,7 @@ import type { EventsView } from '../eventsStore';
 import { playTone } from '../tones';
 import { mountEventSheet } from './eventSheet';
 import { mountPalette } from './palette';
-import { addHeads, headOf, removeHeadBefore, renumber, stripHeads, toggleDoneWithHeads, type HeadStyle } from './lineHeads';
+import { addHeads, headOf, plainSlice, removeHeadBefore, renumber, skipHeads, stripHeads, toggleDoneWithHeads, type HeadStyle } from './lineHeads';
 import { dismiss } from './sheetMotion';
 import { attachSwipeToClose } from './sheetSwipe';
 
@@ -184,6 +184,7 @@ export function mountEditor(
   const countdownBtn = sheet.querySelector<HTMLButtonElement>('.tool.countdown')!;
   const dot = colorBtn.querySelector<HTMLElement>('.dot')!;
   const heads = props.heads;
+  let stopHeadSelect: (() => void) | null = null; // PC 앱의 줄 머리 건너뛰기가 문서에 단 듣기를 뗀다
   area.value = heads ? addHeads(props.value.text, heads) : props.value.text;
   /** 줄 머리를 뗀, 저장할 글. */
   const plainText = (): string => (heads ? stripHeads(area.value, heads) : area.value);
@@ -229,6 +230,51 @@ export function mountEditor(
       if (e.inputType !== 'deleteContentBackward' || e.isComposing) return;
       eraseHead(e);
     });
+    // 복사하고 잘라 내는 글에는 줄 머리를 넣지 않는다(머리는 편집 화면에만 있다).
+    const copyPlain = (e: ClipboardEvent, cut: boolean): void => {
+      const s = area.selectionStart;
+      const end = area.selectionEnd;
+      if (s === end || !e.clipboardData) return;
+      e.preventDefault();
+      e.clipboardData.setData('text/plain', plainSlice(area.value, s, end, heads));
+      if (cut) document.execCommand('delete'); // 되돌리기(Ctrl+Z)에 남게 브라우저의 지우기로 지운다
+    };
+    area.addEventListener('copy', (e) => copyPlain(e, false));
+    area.addEventListener('cut', (e) => copyPlain(e, true));
+    // PC 앱: 고를 때 줄 머리(점, 번호)는 고르지 않는다(2026-12-03 사용자: "셀렉트할때 좌측 점 또는 번호는 셀렉트 안되게 해", DesktopCal처럼).
+    // 끄는 동안 범위를 바꾸면 브라우저의 끌기와 다투므로 마우스를 뗀 뒤에 고친다. 한글 조합 중에는 건드리지 않는다.
+    if (document.documentElement.classList.contains('desk')) {
+      let prev = { start: area.selectionStart, end: area.selectionEnd };
+      let dragging = false;
+      let composing = false;
+      const keepOffHeads = (): void => {
+        if (dragging || composing || document.activeElement !== area) return;
+        const r = skipHeads(area.value, { start: area.selectionStart, end: area.selectionEnd }, prev, heads);
+        if (r.start !== area.selectionStart || r.end !== area.selectionEnd) area.setSelectionRange(r.start, r.end, area.selectionDirection);
+        prev = r;
+      };
+      area.addEventListener('mousedown', () => {
+        dragging = true;
+      });
+      const onUp = (): void => {
+        if (!dragging) return;
+        dragging = false;
+        keepOffHeads();
+      };
+      document.addEventListener('mouseup', onUp);
+      document.addEventListener('selectionchange', keepOffHeads);
+      area.addEventListener('selectionchange', keepOffHeads);
+      area.addEventListener('compositionstart', () => {
+        composing = true;
+      });
+      area.addEventListener('compositionend', () => {
+        composing = false;
+      });
+      stopHeadSelect = () => {
+        document.removeEventListener('mouseup', onUp);
+        document.removeEventListener('selectionchange', keepOffHeads);
+      };
+    }
   }
   if (pop) {
     const place = popRect(pop, { width: window.innerWidth, height: window.innerHeight });
@@ -507,6 +553,7 @@ export function mountEditor(
       area.removeEventListener('blur', onAreaBlur);
       if (doneTimer !== null) clearTimeout(doneTimer);
       window.removeEventListener('blur', onWindowBlur);
+      stopHeadSelect?.();
       if (blurTimer !== null) clearTimeout(blurTimer);
       document.removeEventListener('visibilitychange', keepIfHidden);
       palette?.destroy();

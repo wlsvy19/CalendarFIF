@@ -203,18 +203,38 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
     });
   };
   const tap = (vk: number) => send(key(vk, false), key(vk, true));
+  // 절대 좌표로 옮긴 자리가 화면 배치(왼쪽의 보조 모니터, 배율)에 따라 수십 픽셀 어긋났다(2026-12-03). 실제 자리를 읽어 몇 번 고쳐 보낸다.
+  const goTo = async (x: number, y: number): Promise<void> => {
+    let tx = x;
+    let ty = y;
+    const c = new Int32Array(2);
+    for (let i = 0; i < 4; i++) {
+      await send(moveTo(tx, ty));
+      GetCursorPos(c);
+      if (c[0] === x && c[1] === y) return;
+      tx += x - c[0];
+      ty += y - c[1];
+    }
+  };
   const value = async (): Promise<string> => String(await js(win, "(document.querySelector('.sheet textarea') || {}).value ?? ''").catch(() => ''));
   const editorOpen = async (): Promise<boolean> => (await js(win, "!!document.querySelector('.sheet textarea')").catch(() => false)) === true;
 
   const out: Record<string, unknown> = {};
-  const at = (await js(win, "(() => { const c = document.querySelector('.grid.current .cell:not(.other)'); if (!c) return null; const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height - 12, w: r.width }; })()")) as { x: number; y: number; w: number } | null;
-  if (!at) return { skipped: 'no cell' };
+  // 바탕화면 아이콘은 보통 왼쪽 위에 있고 그 자리는 뚫려(iconHoles.ts) 날짜 칸으로 보지 않는다. 오른쪽 아래의 칸부터 고른다.
+  const cells = (await js(win, "[...document.querySelectorAll('.grid.current .cell:not(.other)')].reverse().map((c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height - 12, w: r.width }; })")) as { x: number; y: number; w: number }[];
   const saved = new Int32Array(2);
   GetCursorPos(saved);
   // 맨 위에 보기를 켠다(창의 win.setAlwaysOnTop만 하면 맨 아래 지키기가 곧 다시 내린다).
   setAlwaysOnTop(true);
   await sleep(300);
   const b = win.getBounds();
+  // 바탕화면 아이콘 자리는 뚫려(iconHoles.ts) 날짜 칸으로 보지 않는다. 아이콘이 없는 칸을 고른다(2026-12-03: 왼쪽 모니터의 아이콘 위였다).
+  const inIcon = (p: { x: number; y: number }): boolean => iconWatch.rects().some((r) => b.x + p.x >= r.x - 4 && b.x + p.x < r.x + r.width + 4 && b.y + p.y >= r.y - 4 && b.y + p.y < r.y + r.height + 4);
+  const at = cells.find((c) => !inIcon(c)) ?? null;
+  if (!at) {
+    setAlwaysOnTop(false);
+    return { skipped: 'no cell away from desktop icons' };
+  }
   const deskRect = screen.dipToScreenRect(win, b);
   const fake = await startFakeDesk(deskRect);
   if (!fake) {
@@ -243,8 +263,14 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
     await until(() => !win.isFocusable(), 3000);
   };
   // 날짜 칸 위로 마우스를 옮기면 화면이 알려 창이 마우스를 흘려보내고(그 아래는 가짜 바탕화면), 날짜 칸으로 표시된다.
-  await send(moveTo(pt.x, pt.y));
+  await goTo(pt.x, pt.y);
   out.armed = await until(() => deskMouse.armed(), 3000);
+  // 실제 마우스가 같이 움직이면(사람이 PC를 쓰는 중) 자리를 벗어난다. 몇 번 다시 옮겨 본다.
+  for (let i = 0; i < 4 && !out.armed; i++) {
+    await goTo(pt.x + (i % 2 ? 1 : -1), pt.y);
+    await goTo(pt.x, pt.y);
+    out.armed = await until(() => deskMouse.armed(), 1500);
+  }
   // 사용자의 다른 맨 위 창이 그 자리를 덮고 있을 수 있다. 몇 번 다시 올려 본다.
   for (let i = 0; i < 5 && rootAt(pt.x, pt.y) !== fake.hwnd; i++) await raise();
   out.underIsFakeDesk = rootAt(pt.x, pt.y) === fake.hwnd;
@@ -258,7 +284,49 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
     const n = GetClassNameW(under, name, 64);
     out.diag = { pt, own: String(own), fake: String(fake.hwnd), under: String(under), underClass: String.fromCharCode(...name.slice(0, n)), fakeRect: [...r], deskRect };
   }
+  if (!out.armed) out.armDiag = { at, passThroughOnly: deskMouse.armed(), el: await js(win, `(() => { const e = document.elementFromPoint(${at.x}, ${at.y}); return e ? e.tagName + '.' + e.className + ' busy=' + (!!document.querySelector('.sheet, .cellmenu, .datepick')) : null; })()`).catch((e) => String(e)), cursor: (() => { const c = new Int32Array(2); GetCursorPos(c); return [...c]; })(), pt };
+  // 4) 편집 화면이 떠 있는 채 다른 날짜 칸을 빠르게 두 번 누르면 그 칸이 열린다(quickReopen.ts. 2026-12-03 사용자: 두 번째가 안 열렸다).
+  // 바탕화면으로 흘려보내기(armed)와 상관없이 돈다: 편집 화면이 떠 있는 동안은 창이 마우스를 받는다.
+  // 5) 고를 때 줄 머리(점, 번호)는 고르지 않는다(lineHeads.ts의 skipHeads. 2026-12-03 사용자).
+  // 앞 단계에서 편집 화면이 닫혔을 수 있다(창이 초점을 잃으면 저장하고 닫는다). 날짜 칸의 두 번 누르기 사건으로 다시 연다.
+  const ensureEditor = async (): Promise<boolean> => {
+    if (await editorOpen()) return true;
+    await js(win, `(() => { const c = document.elementFromPoint(${at.x}, ${at.y})?.closest('.grid.current .cell'); c?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return !!c; })()`).catch(() => false);
+    return until(editorOpen, 3000);
+  };
+  const headCheck = async (): Promise<void> => {
+    out.headEditor = await ensureEditor();
+    await js(win, "(() => { const t = document.querySelector('.sheet textarea'); if (!t) return 0; t.focus(); t.value = '\\u2022\\u2002가나\\n\\u2022\\u2002다라'; t.setSelectionRange(0, 3); return 1; })()").catch(() => 0);
+    await sleep(200);
+    out.headSkipped = await js(win, "(() => { const t = document.querySelector('.sheet textarea'); return t ? [t.selectionStart, t.selectionEnd].join('-') : null; })()").catch((e) => String(e));
+  };
+  const reopenCheck = async (): Promise<void> => {
+    out.reopenFromEditor = await ensureEditor();
+    await sleep(300);
+    const other = ((await js(win, "(() => { const s = document.querySelector('.sheet')?.getBoundingClientRect(); const hit = (r) => s && r.right > s.left && r.left < s.right && r.bottom > s.top && r.top < s.bottom; return [...document.querySelectorAll('.grid.current .cell:not(.other)')].reverse().filter((x) => { const r = x.getBoundingClientRect(); return x.dataset.key && location.hash !== '#' + x.dataset.key && !hit(r); }).map((c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height - 12, key: c.dataset.key }; }); })()")) as { x: number; y: number; key: string }[]).find((c) => !inIcon(c));
+    if (other) {
+      const p2 = screen.dipToScreenPoint({ x: b.x + other.x, y: b.y + other.y });
+      await goTo(p2.x, p2.y);
+      await sleep(150);
+      for (let i = 0; i < 5 && rootAt(p2.x, p2.y) !== own; i++) await raise(); // 누름을 받은 가짜 바탕화면이 앞에 와 있을 수 있다
+      out.reopenPointOwn = rootAt(p2.x, p2.y) === own;
+      if (!out.reopenPointOwn) { const under = rootAt(p2.x, p2.y); const nm = new Uint16Array(64); const n = u32.func("int __stdcall GetClassNameW(intptr_t h, _Out_ uint16_t *buf, int n)")(under, nm, 64); out.reopenUnder = { under: String(under), own: String(own), fake: String(fake.hwnd), cls: String.fromCharCode(...nm.slice(0, n)), p2, b }; }
+      if (out.reopenPointOwn) {
+        await send(mouse(0x0002), mouse(0x0004));
+        await sleep(40);
+        win.moveTop(); // 시험의 가짜 바탕화면은 보통 창이라 달력이 초점을 놓으면 그 위로 올라온다. 실제 바탕화면처럼 달력 밑에 둔다.
+        await goTo(p2.x + 1, p2.y); // 사람의 손은 두 누름 사이에 한두 픽셀 움직인다. 그 움직임에 창이 마우스를 바탕화면으로 돌려보냈다.
+        await sleep(30);
+        await send(mouse(0x0002), mouse(0x0004));
+        out.reopenedOther = await until(async () => (await js(win, `location.hash === ${JSON.stringify('#' + other.key)} && !!document.querySelector('.sheet textarea')`).catch(() => false)) === true, 3000);
+      }
+    } else out.reopenedOther = 'no other cell';
+  };
   if (!out.armed || !out.underIsFakeDesk) {
+    // 흘려보내기가 안 되는 환경(2026-12-03 이 PC: 왼쪽 모니터)에서도 이 확인은 한다. 편집 화면은 두 번 누르기 사건으로 연다.
+    out.editorOpened = (await js(win, `(() => { const c = document.elementFromPoint(${at.x}, ${at.y})?.closest('.grid.current .cell'); c?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return !!c; })()`).catch(() => false)) === true && (await until(editorOpen, 3000));
+    if (out.editorOpened) await headCheck();
+  if (out.editorOpened) await reopenCheck();
     await restore();
     return { ...out, skipped: 'not armed or point not fake desktop' };
   }
@@ -266,7 +334,7 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
   await send(mouse(0x0002)); // 왼쪽 누름
   await sleep(50);
   for (let i = 1; i <= 4; i++) {
-    await send(moveTo(pt.x + i * 10, pt.y));
+    await goTo(pt.x + i * 10, pt.y);
     await sleep(30);
   }
   await send(mouse(0x0004));
@@ -275,7 +343,7 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
   out.dragOpenedEditor = await editorOpen();
   // 2) 오른쪽 누르기: 칸 메뉴가 뜨고 가짜 바탕화면은 받지 않는다.
   await sleep(600); // 앞의 누름과 두 번 누르기로 묶이지 않게
-  await send(moveTo(ptMenu.x, ptMenu.y));
+  await goTo(ptMenu.x, ptMenu.y);
   await until(() => deskMouse.armed(), 2000);
   for (let i = 0; i < 5 && rootAt(ptMenu.x, ptMenu.y) !== fake.hwnd; i++) await raise();
   out.menuSent = rootAt(ptMenu.x, ptMenu.y) === fake.hwnd;
@@ -289,7 +357,7 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
   }
   await sleep(600);
   // 3) 두 번 누르기: 가짜 바탕화면이 누름을 받아 앞에 오지만, 편집 화면이 열리고 이 창이 맨 앞에 온다.
-  await send(moveTo(pt.x, pt.y));
+  await goTo(pt.x, pt.y);
   out.armedAgain = await until(() => deskMouse.armed(), 3000);
   const clicksBefore = deskMouse.clicks;
   for (let i = 0; i < 5 && rootAt(pt.x, pt.y) !== fake.hwnd; i++) await raise();
@@ -324,6 +392,8 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
     }
     await js(win, `(() => { const t = document.querySelector('.sheet textarea'); if (t) { t.value = ${JSON.stringify(before)}; t.dispatchEvent(new Event('input', { bubbles: true })); } return 1; })()`).catch(() => {});
   }
+  if (out.editorOpened) await headCheck();
+  if (out.editorOpened) await reopenCheck();
   out.fakeDeskEvents = fake.lines.slice(0, 20);
   out.hookErrors = deskMouse.errors;
   out.hookIgnored = deskMouse.ignored;
@@ -460,7 +530,7 @@ async function attach(_rt: Runtime, desk: Desk): Promise<Result> {
     secondInstance: instance.exitCode === 0 && instance.notified, bottomAsserts: bottomAssertsNormal <= 20,
     // 그 자리를 사용자의 창이 덮고 있어 마우스를 보내지 않았으면(skipped) 건너뛴 것으로 둔다.
     deskDrag: ime.skipped !== undefined || (ime.dragToDesk === true && ime.dragOpenedEditor === false), deskMenu: ime.skipped !== undefined || (ime.cellMenu === true && ime.rightSwallowed === true),
-    deskOpen: ime.skipped !== undefined || (ime.editorOpened === true && ime.foreground === true), imeKorean: ime.skipped !== undefined || ime.typedKorean === true, mouseHookErrors: ime.hookErrors === undefined || ime.hookErrors === 0, freeMoveIgnored, iconsRead: icons.iconGrids > 0 && icons.iconErrors === 0, holeCut: icons.iconCount === 0 || (holeCut && passThroughToggled),
+    deskOpen: ime.skipped !== undefined || (ime.editorOpened === true && ime.foreground === true), imeKorean: ime.skipped !== undefined || ime.typedKorean === true, headNotSelected: ime.headSkipped === undefined || ime.headSkipped === '2-3', deskReopenOther: ime.reopenedOther === undefined || (ime.reopenFromEditor === true && ime.reopenedOther === true) || ime.reopenedOther === 'no other cell', mouseHookErrors: ime.hookErrors === undefined || ime.hookErrors === 0, freeMoveIgnored, iconsRead: icons.iconGrids > 0 && icons.iconErrors === 0, holeCut: icons.iconCount === 0 || (holeCut && passThroughToggled),
   };
   return { fields, checks };
 }
