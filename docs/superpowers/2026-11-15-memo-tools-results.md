@@ -1172,6 +1172,6 @@ PC 앱 바꿔 넣기: 이번에도 폴더 이름 바꾸기가 EPERM으로 막혀
 - 확인한 것: 설정에는 `alwaysOnTop: true`가 있었는데 사용자의 창에는 실제 맨 위 표시(WS_EX_TOPMOST)가 없었다(`.tools/topmost-read.ps1`로 읽기만 했다). Electron의 `isAlwaysOnTop()`은 기억해 둔 값이라 실제 표시를 보여 주지 않는다. 맨 위 창에 `SetWindowPos(HWND_BOTTOM)`을 부르면 표시가 빠진다.
 - 재현하지 못한 것: 시험 실행(켜기, 눌러서 쓰기, 숨겼다 보이기, 창 다시 만들기, 메뉴와 맨 아래로 보내기가 겹치는 경우)에서는 표시가 빠지지 않았다.
 - 고친 것: 2초마다 실제 표시를 읽어 빠졌으면 다시 건다(`window.ts`의 `keepTop`, `win32.ts`의 `setTopmost`). 맨 아래로 보내기를 미뤄 둔 것은 실행하기 직전에 조건을 다시 본다. 시험 실행은 표시를 일부러 뺀 뒤 되살아나는지 본다(`topSteps`의 `stripped`, `recovered`).
-- 17:26에 사용자의 앱을 프로세스 번호로 끄고 바꿔 넣고 다시 켰다. 켠 뒤 창의 맨 위 표시가 켜진 것을 읽었다. 시작 프로그램은 그대로 `releaseCalendarFIF-win32-x64CalendarFIF.exe`다.
+- 17:26에 사용자의 앱을 프로세스 번호로 끄고 바꿔 넣고 다시 켰다. 켠 뒤 창의 맨 위 표시가 켜진 것을 읽었다. 시작 프로그램은 그대로 `release\CalendarFIF-win32-x64\CalendarFIF.exe`다.
 - 사용자가 볼 것: 브라우저를 띄워도 달력이 위에 남는지. 빠졌다가 되살아나기까지 2초까지 걸릴 수 있다.
 - 시험 실행의 진짜 마우스 누르기(`deskReopenOther`)는 이 환경에서 시험 창에 닿지 않아 실패한다(0.9.53 때와 같다).
