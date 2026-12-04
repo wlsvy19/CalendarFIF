@@ -928,6 +928,47 @@ button { touch-action: manipulation; }
 }
 
 /* 사용자 관리, 허가 안내, 비밀번호 변경, 비밀번호 잊음 */
+/* 메모 검색(ui/search.ts). 찾은 목록만 스크롤되고 검색 칸은 위에 남는다. */
+.sheet.search { gap: 10px; }
+.search-field { flex: none; }
+.search-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* 16px 미만이면 아이폰이 입력 때 화면을 확대한다 */
+}
+.search-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.search-status { flex: none; margin: 0; font-size: 13px; color: var(--muted); }
+.search-status:empty { display: none; }
+.search-list { flex: 1 1 auto; min-height: 0; margin: 0 -4px; padding: 0; list-style: none; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.search-hit {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.search-hit:hover { background: var(--surface-2); }
+.search-date { font-size: 13px; font-weight: 600; color: var(--accent); }
+.search-line { font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; }
+.search-line.done { color: var(--muted); text-decoration: line-through; }
+.search-line mark { border-radius: 3px; padding: 0 1px; background: rgba(37, 80, 208, 0.2); background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; }
+.search-ev { margin-right: 4px; vertical-align: -1px; color: var(--muted); }
+.search-more { font-size: 12px; color: var(--muted); }
+@media (hover: none) { .search-hit:active { background: var(--surface-2); } }
+
 .users { overflow-y: auto; }
 .users [hidden] { display: none; }
 .users-status:empty { display: none; }

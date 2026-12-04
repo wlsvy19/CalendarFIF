@@ -1,6 +1,8 @@
 import {
+  collection,
   deleteField,
   doc,
+  getDocs,
   onSnapshot,
   runTransaction,
   serverTimestamp,
@@ -32,6 +34,16 @@ export class FirestoreMonthStore implements MonthStore {
       const patch = buildMonthPatch(decide(server), { deleteField, serverTimestamp });
       if (patch) tx.set(ref, patch, { merge: true });
     });
+  }
+
+  /** 모든 달 문서를 한 번에 읽는다(검색). 보안 규칙이 자기 달의 목록 읽기만 허락한다. */
+  async listMonths(): Promise<Map<string, MonthDoc>> {
+    const snap = await getDocs(collection(this.db, 'users', this.uid, 'months'));
+    const out = new Map<string, MonthDoc>();
+    snap.forEach((d) => {
+      if (/^\d{4}-\d{2}$/.test(d.id)) out.set(d.id, parseMonthDoc(d.data()));
+    });
+    return out;
   }
 
   /**

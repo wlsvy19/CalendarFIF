@@ -32,6 +32,16 @@ it('달 형식이 아니거나 다른 경로면 소유자도 쓰지 못한다', 
   await assertFails(getDoc(doc(db, 'other/x')));
 });
 
+// 검색(2026-12-04 사용자: "돋보기 모양"으로 조회)은 자기 달 문서를 한 번에 목록으로 읽는다.
+it('소유자와 허가된 사용자는 자기 달 문서를 목록으로 읽고, 남의 것은 목록으로도 읽지 못한다', async () => {
+  await seedDocs(env, { [`access/${USER}`]: grant('user@example.com'), [month]: { days: {} }, [`users/${OWNER}/months/2025-01`]: { days: {} }, [`users/${USER}/months/2026-11`]: { days: {} } });
+  const owned = await assertSucceeds(getDocs(collection(ownerDb(env), `users/${OWNER}/months`)));
+  if (owned.size !== 2) throw new Error(`목록 수 ${owned.size}`);
+  await assertSucceeds(getDocs(collection(userDb(env), `users/${USER}/months`)));
+  await assertFails(getDocs(collection(userDb(env), `users/${OWNER}/months`)));
+  await assertFails(getDocs(collection(otherDb(env), `users/${OWNER}/months`)));
+});
+
 const userMonth = `users/${USER}/months/2026-11`;
 const thirdMonth = 'users/third-uid/months/2026-11';
 const grant = (email: string, extra: Record<string, unknown> = {}) => ({
@@ -116,15 +126,19 @@ it('소유자의 관리자 허가 문서는 사용자 역할이나 사용 중지
   await assertFails(updateDoc(ref, { disabled: true }));
   await assertSucceeds(updateDoc(ref, { email: 'new@example.com' }));
 });
-it('달 컬렉션 목록 읽기는 누구에게도 열려 있지 않다', async () => {
-  // 규칙이 monthId를 쓰므로 컬렉션 쿼리는 허가된 사용자와 소유자도 거절된다. 앱은 달 문서를 하나씩만 읽는다.
+it('달 컬렉션 목록은 소유자와 허가된 사용자가 자기 것만 읽는다', async () => {
+  // 검색(2026-12-04 사용자: "돋보기 모양"으로 조회)이 자기 달 문서를 한 번에 목록으로 읽는다. 그 전에는 목록 읽기를 모두 막았다.
   await seedDocs(env, {
     [`access/${USER}`]: grant('user@example.com'),
     'access/off-uid': grant('off@example.com', { disabled: true }),
+    [month]: { days: {} },
+    [`users/${OWNER}/months/2025-01`]: { days: {} },
+    [userMonth]: { days: {} },
   });
   const off = env.authenticatedContext('off-uid').firestore() as unknown as Firestore;
-  await assertFails(getDocs(collection(userDb(env), `users/${USER}/months`)));
-  await assertFails(getDocs(collection(ownerDb(env), `users/${OWNER}/months`)));
+  const owned = await assertSucceeds(getDocs(collection(ownerDb(env), `users/${OWNER}/months`)));
+  if (owned.size !== 2) throw new Error(`목록 수 ${owned.size}`);
+  await assertSucceeds(getDocs(collection(userDb(env), `users/${USER}/months`)));
   await assertFails(getDocs(collection(off, 'users/off-uid/months')));
   await assertFails(getDocs(collection(otherDb(env), 'users/someone-else/months')));
   await assertFails(getDocs(collection(userDb(env), `users/${OWNER}/months`)));

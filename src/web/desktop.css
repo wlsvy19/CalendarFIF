@@ -28,6 +28,14 @@
 :root.desk .app-nav [aria-label^="다음"] { order: 2; }
 :root.desk .app-nav [aria-label="메뉴"] { order: 3; }
 :root.desk .sync { order: 3; margin-left: auto; font-size: 11px; color: var(--desk-cal-ink); opacity: 0.75; }
+/* 돋보기(메모 검색): 동기화 표시 바로 왼쪽(2026-12-04 사용자: "pc버전에서는 동기화 왼쪽에"). */
+:root.desk .app-head .search-btn { order: 3; margin-left: auto; }
+:root.desk .app-head .search-btn + .sync { margin-left: 0; }
+:root.desk .sheet.search { height: min(560px, calc(100vh - 48px)); }
+:root.desk .search-input { min-height: 36px; font-size: 14px; }
+:root.desk .search-line { font-size: 13px; }
+:root.desk .search-date { font-size: 12px; }
+:root.desk .search-hit { padding: 7px 4px; }
 :root.desk .pill,
 :root.desk .iconbtn { color: var(--desk-btn); }
 :root.desk .pill { height: 28px; padding: 0 11px; font-size: 13px; background: color-mix(in srgb, var(--desk-btn) 18%, transparent); }

@@ -28,6 +28,9 @@ const DOTS =
 const GEAR =
   '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>';
 
+const SEARCH =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>';
+
 /** 년도와 월 뒤의 작은 꺾쇠: 누르면 고르는 상자가 뜬다는 표시. */
 const CARET =
   '<svg class="caret" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5l3 3 3-3"></path></svg>';
@@ -55,6 +58,8 @@ export type CalendarDeps = {
   today(): string;
   onOpenDay(dateKey: string): void;
   onOpenSettings(): void;
+  /** 주면 머리에 돋보기 단추를 둔다(메모 검색). PC 앱은 동기화 표시 왼쪽, 웹은 설정 단추 왼쪽. */
+  onOpenSearch?(): void;
   appearance?: Appearance;
   /** 알림과 카운트다운. 주면 칸에 그날의 줄을 적고 달력 아래에 남은 날 줄을 둔다. */
   events?: EventsView;
@@ -111,10 +116,14 @@ export function mountCalendar(root: HTMLElement, deps: CalendarDeps, env: Calend
   const el = document.createElement('section');
   el.className = 'app calendar';
   el.setAttribute('aria-label', '달력');
+  // 돋보기(2026-12-04 사용자: "pc버전에서는 동기화 왼쪽에, 모바일은 알아서 적절히"). PC 앱의 머리는 한 줄이고 app-meta가 풀려
+  // 동기화 표시가 오른쪽 끝에 가므로 그 앞에 둔다. 폰은 넘기기 단추 줄의 설정 단추 앞(엄지가 닿는 같은 줄)에 둔다.
+  const searchBtn = deps.onOpenSearch ? `<button type="button" class="iconbtn search-btn" aria-label="검색" title="메모 검색">${SEARCH}</button>` : '';
   el.innerHTML = `
     <div class="app-head">
       <div class="app-meta">
         <button type="button" class="year title-btn" aria-haspopup="dialog" aria-expanded="false" title="연도 선택"><span class="title-text"></span>${CARET}</button>
+        ${deps.desktop ? searchBtn : ''}
         <span class="sync" data-state="ok"><i></i><span class="sync-text"></span></span>
       </div>
       <h2 class="month"><button type="button" class="title-btn" aria-haspopup="dialog" aria-expanded="false" title="월 선택"><span class="title-text"></span>${CARET}</button></h2>
@@ -122,6 +131,7 @@ export function mountCalendar(root: HTMLElement, deps: CalendarDeps, env: Calend
         <button type="button" class="pill">오늘</button>
         <button type="button" class="iconbtn" aria-label="이전 달">${chevron('M15 5l-7 7 7 7')}</button>
         <button type="button" class="iconbtn" aria-label="다음 달">${chevron('M9 5l7 7-7 7')}</button>
+        ${deps.desktop ? '' : searchBtn}
         <button type="button" class="iconbtn" aria-label="${deps.desktop ? '메뉴' : '설정'}">${deps.desktop ? DOTS : GEAR}</button>
       </div>
     </div>
@@ -135,7 +145,8 @@ export function mountCalendar(root: HTMLElement, deps: CalendarDeps, env: Calend
   const syncText = q('.sync-text');
   const dowEl = q('.dow');
   const head = q('.app-head');
-  const [todayBtn, prevBtn, nextBtn, settingsBtn] = [...el.querySelectorAll<HTMLButtonElement>('.app-nav button')];
+  const [todayBtn, prevBtn, nextBtn, settingsBtn] = [...el.querySelectorAll<HTMLButtonElement>('.app-nav button:not(.search-btn)')];
+  el.querySelector('.search-btn')?.addEventListener('click', () => deps.onOpenSearch?.());
 
   function renderStatus(status: SyncStatus = deps.status.status()): void {
     const readProblem = store.readProblem();

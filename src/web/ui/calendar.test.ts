@@ -506,6 +506,29 @@ it('PC 앱에서는 두 번 눌러야 열고, 오른쪽 클릭은 칸 메뉴, �
   root.querySelector('[aria-label="메뉴"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 600, clientY: 20 }));
   expect(onOpenMenu).toHaveBeenCalledWith({ x: 600, y: 20 });
 });
+it('돋보기: PC 앱은 동기화 표시 바로 앞, 웹은 설정 단추 바로 앞. 누르면 onOpenSearch, 주지 않으면 단추가 없다 (2026-12-04)', () => {
+  const base = { store: fakeStore({}), status: { status: () => ({ state: 'synced' as const, pending: 0 }), subscribe: () => () => {} }, today: () => '2026-11-13', onOpenDay: vi.fn(), onOpenSettings: vi.fn() };
+  const desk = document.createElement('div');
+  const onDesk = vi.fn();
+  mountCalendar(desk, { ...base, onOpenSearch: onDesk, appearance: DEFAULT_APPEARANCE, desktop: { onDayMenu: vi.fn(), onOpenMenu: vi.fn() } });
+  const deskBtn = desk.querySelector<HTMLButtonElement>('.search-btn')!;
+  expect([deskBtn.getAttribute('aria-label'), deskBtn.nextElementSibling?.className]).toEqual(['검색', 'sync']);
+  deskBtn.click();
+  expect(onDesk).toHaveBeenCalledTimes(1);
+  const web = document.createElement('div');
+  const onWeb = vi.fn();
+  mountCalendar(web, { ...base, onOpenSearch: onWeb });
+  const webBtn = web.querySelector<HTMLButtonElement>('.app-nav .search-btn')!;
+  expect(webBtn.nextElementSibling?.getAttribute('aria-label')).toBe('설정');
+  webBtn.click();
+  expect(onWeb).toHaveBeenCalledTimes(1);
+  // 넘기기와 설정 단추는 그대로 듣는다
+  web.querySelector<HTMLButtonElement>('[aria-label="설정"]')!.click();
+  expect(base.onOpenSettings).toHaveBeenCalledTimes(1);
+  const none = document.createElement('div');
+  mountCalendar(none, base);
+  expect(none.querySelector('.search-btn')).toBeNull();
+});
 it('덮여 있지 않은 달을 열면 쪽의 여분 달도 구독한다', () => {
   const root = document.createElement('div');
   let month = '2026-11';

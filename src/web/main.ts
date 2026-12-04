@@ -39,6 +39,9 @@ import { DESK_PRESS_EVENT, KEYBOARD_PROXY_CLASS, mountEditor, type EditorHandle 
 import { mountSettings } from './ui/settings';
 import { APP_VERSION } from './version';
 import { mountUsers } from './ui/users';
+import { mountSearch } from './ui/search';
+import { applyPending } from '../sync/view';
+import type { MonthDoc } from '../core/types';
 import type { WidgetInstallDeps } from './ui/widgetInstall';
 import { isBusy, reloadOnUpdate } from './update';
 import { closeAction, parseHash } from './router';
@@ -48,7 +51,7 @@ import { fetchHolidayFile, startHolidayFeed } from './holidayFeed';
 import { holidayLabel } from '../core/holidays';
 import { lunarLong } from '../core/lunar';
 import { seasonNames } from '../core/solarTerms';
-import { splitDateKey, todayKey } from '../core/dates';
+import { shiftMonth, splitDateKey, todayKey } from '../core/dates';
 import { normalizeColor } from '../core/color';
 import { normalizeText } from '../core/text';
 import { EMPTY_DAY } from '../core/types';
@@ -114,6 +117,7 @@ if (viaWidget()) {
 // 옮긴 자리는 상자마다 따로, 앱이 켜져 있는 동안만 기억한다.
 const editorMemory = sessionMemory();
 const usersMemory = sessionMemory();
+const searchMemory = sessionMemory();
 const bridge = DESKTOP ? getBridge() : null;
 const interactivity = new Interactivity((on) => bridge?.setInteractive(on));
 
@@ -506,6 +510,7 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
   };
   const syncRoute = (): void => {
     const route = parseHash(location.hash);
+    if (route.name === 'settings' || route.name === 'users' || route.name === 'day') closeSearch();
     if (route.name !== 'users') closeUsers();
     if (route.name === 'settings') {
       closeEditor();
@@ -545,6 +550,50 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
     waiting = { dateKey, off, timer: setTimeout(start, 4000) };
   };
   window.addEventListener('hashchange', syncRoute);
+
+  // 메모 검색(ui/search.ts). 열 때마다 모든 달 문서를 한 번 목록으로 읽는다(달 수만큼 읽기, 수십 번). 받는 동안과 받지 못하면
+  // 지금 받아 둔 달에서 찾는다. 보이는 값은 달력과 같게: 받아 둔 달은 store의 것(올리는 중인 값 포함), 나머지는 서버 문서에 대기 중인 편집을 얹는다.
+  let search: { destroy(): void } | null = null;
+  let allMonths: Map<string, MonthDoc> | null = null;
+  function* searchDays(): Generator<readonly [string, string]> {
+    const pending = outbox.list();
+    const here = store.current();
+    const months = new Set([...(allMonths?.keys() ?? []), ...pending.map((p) => p.monthId), shiftMonth(here, -1), here, shiftMonth(here, 1)]);
+    for (const m of months) {
+      const days = store.isLoaded(m) ? store.days(m) : applyPending(m, allMonths?.get(m) ?? null, pending, editedBy);
+      for (const [day, v] of Object.entries(days)) yield [`${m}-${day}`, v.text] as const;
+    }
+  }
+  const closeSearch = (): void => {
+    if (!search) return;
+    search.destroy();
+    search = null;
+    interactivity.end('search');
+    deskHoles?.resync();
+  };
+  const openSearch = (): void => {
+    if (search || editor) return;
+    search = mountSearch(root, {
+      days: searchDays,
+      events: () => Object.values(events.items()),
+      load: async () => {
+        try {
+          allMonths = await source.listMonths();
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      today: () => todayKey(),
+      onPick: (dateKey) => {
+        closeSearch();
+        openDay(dateKey);
+      },
+      onClose: closeSearch,
+      attachDrag: DESKTOP ? (sheet, handle) => makeDraggable(sheet, handle, searchMemory) : undefined,
+    });
+    interactivity.begin('search');
+  };
 
   const openDay = (dateKey: string): void => {
     // 폰: 누르는 동작 안에서 숨은 입력 칸에 초점을 줘 글자판을 미리 띄운다. 편집 화면이 열리면 메모 칸으로 옮겨 간다(editor.ts).
@@ -596,6 +645,7 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
       pushedByApp = true;
       location.hash = 'settings';
     },
+    onOpenSearch: openSearch,
     appearance: appearance ?? (prefs ? prefsAppearance(prefs) : undefined),
     web: prefs ? { memoSize: prefs.memoSize, lineSpacing: prefs.lineSpacing } : undefined,
     desktop: DESKTOP ? { onDayMenu: openCellMenu, onOpenMenu: (at) => bridge?.showMenu(at) } : undefined,
@@ -701,6 +751,7 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
       closeEditor();
       closeSettings();
       closeUsers();
+      closeSearch();
       deskHoles?.destroy();
       calendar.destroy();
       alarmClock.stop();
