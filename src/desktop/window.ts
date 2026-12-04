@@ -8,11 +8,12 @@ import { CSP, contentType, isAppUrl, resolveAppPath } from './protocol';
 import { BottomLimiter, CrashBackoff, PageInput, Reattacher, adjustStep, isAtBottom, isBlockedKey, leavesPage, ownerStatus, shouldKeepBottom } from './policy';
 import type { Runtime } from './runtime';
 import { loadDesktopSettings, saveDesktopSettings, type DesktopSettings } from './settings';
-import { adoptWindow, findProgman, isWindow, sendToBottom, setToolStyle, windowsBelow, type Hwnd } from './win32';
+import { adoptWindow, findProgman, getExStyle, isWindow, sendToBottom, setTopmost, setToolStyle, windowsBelow, type Hwnd } from './win32';
 
 const WM_WINDOWPOSCHANGED = 0x47;
 const ATTACH_FALLBACK_MS = 2000;
 const PROGMAN_POLL_MS = 5000;
+const KEEP_TOP_MS = 2000; // 맨 위에 보기가 켜져 있을 때 창의 맨 위 표시를 확인하는 간격(keepTop)
 const POINTER_POLL_MS = 80; // 흘려보내는 동안 커서 자리를 읽는 간격(watchPointer). 흘려보내지 않을 때는 아무것도 하지 않는다.
 const DISPLAY_DEBOUNCE_MS = 500;
 /** 창이 앞에 온 뒤 글 칸의 초점을 다시 주라고 하기까지(ms). 바로 그때 주면 입력기가 아직 붙지 않아 듣지 않을 수 있다. */
@@ -24,7 +25,8 @@ export type AttachMode = 'owned' | 'bottom';
 // hidden은 사용자가 캘린더를 숨겼는지다. 프로세스가 사는 동안 메인 프로세스가 갖고, 다시 만든 창에도 그대로 쓴다(저장하지 않는다).
 export const windowState = { interactive: false, alwaysOnTop: false, adjusting: false, hidden: false };
 // 시험 실행이 읽는 숫자.
-export const blocked = { navigations: 0, popups: 0, bottomAsserts: 0, closes: 0, keys: 0 };
+export const blocked = { navigations: 0, popups: 0, bottomAsserts: 0, closes: 0, keys: 0, topReasserts: 0 };
+const WS_EX_TOPMOST = 0x8;
 
 let runtime: Runtime;
 let settings: DesktopSettings;
@@ -131,6 +133,7 @@ export function markQuitting(): void {
 // 리미터가 거절하면 리미터가 다음에 허락하는 때에 한 번 다시 해 본다.
 export function keepBottom(): void {
   const win = getWindow();
+  if (win && windowState.alwaysOnTop) keepTop(win);
   if (!win || !shouldKeepBottom({ ...windowState, hidden: windowState.hidden || !win.isVisible() })) return;
   const hwnd = currentHwnd;
   if (isAtBottom(windowsBelow(hwnd, currentProgman), currentProgman)) {
@@ -139,9 +142,23 @@ export function keepBottom(): void {
   }
   const now = Date.now();
   if (!limiter.allow(now)) return retryBottom(limiter.nextAllowedAt(now) - now);
+  // 다음 턴까지 맨 위에 보기가 켜지거나 입력이 시작됐으면 보내지 않는다(맨 아래로 보내면 맨 위 표시가 지워진다).
   setImmediate(() => {
-    if (win === current && !win.isDestroyed()) toBottom(hwnd);
+    if (win === current && !win.isDestroyed() && shouldKeepBottom({ ...windowState, hidden: windowState.hidden || !win.isVisible() })) toBottom(hwnd);
   });
+}
+
+/**
+ * 맨 위에 보기가 켜져 있는데 창에 맨 위 표시가 없으면 다시 건다. 2026-12-04 사용자: "맨위로 보기체크 했는데, 브라우저 띄우면 가려 지는데?".
+ * 그때 설정과 Electron의 값은 켜짐이었고 창에는 표시가 없었다. 무엇이 지웠는지는 재현하지 못했다(시험 실행에서는 켬, 입력, 숨기기, 창 새로 만들기
+ * 뒤에도 남았다). Electron은 이미 켜진 것으로 알아 setAlwaysOnTop(true)를 다시 해도 걸지 않을 수 있어 Windows에 직접 건다.
+ * 창 메시지 처리 밖(keepBottom, 타이머)에서만 부른다.
+ */
+function keepTop(win: BrowserWindow): void {
+  if (!windowState.alwaysOnTop || windowState.adjusting || windowState.hidden || !win.isVisible() || currentHwnd === 0n) return;
+  if ((getExStyle(currentHwnd) & WS_EX_TOPMOST) !== 0) return;
+  blocked.topReasserts += 1;
+  setTopmost(currentHwnd, true);
 }
 
 // 기다리는 다시 해 보기는 하나뿐이다. 창이 없어지거나 앱이 끝나면 clearTimers가 지운다.
@@ -758,6 +775,10 @@ export function startDesktopWindow(rt: Runtime, preload: string, iconWorkerFile 
   createDesktopWindow();
   startIconWatch();
   setInterval(watchPointer, POINTER_POLL_MS);
+  setInterval(() => {
+    const win = getWindow();
+    if (win && !quitting) keepTop(win);
+  }, KEEP_TOP_MS);
   setInterval(() => {
     if (!quitting && current && mode === 'owned' && ownerStatus(isWindow(currentProgman)) === 'lost') reattacher.ownerLost();
   }, PROGMAN_POLL_MS);

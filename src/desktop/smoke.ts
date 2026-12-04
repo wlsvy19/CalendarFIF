@@ -11,9 +11,9 @@ import { alarmWindowForSmoke } from './alarmWindow';
 import { isAtBottom } from './policy';
 import type { Runtime, Scenario } from './runtime';
 import { loadDesktopSettings } from './settings';
-import { findProgman, getExStyle, getOwner, isWindow, nativeLoaded, nestedNativeCalls, windowsBelow } from './win32';
+import { findProgman, getExStyle, getOwner, isWindow, nativeLoaded, nestedNativeCalls, setTopmost, windowsBelow } from './win32';
 import {
-  blocked, deskMouse, displayInfos, getHwnd, getMode, getProgman, getSettings, getWindow, iconWatch, sendCommand, setAlwaysOnTop, setStaleProgmanForSmoke, signals, startAdjust, toggleHidden, windowState, windowsCreated,
+  blocked, deskMouse, displayInfos, getHwnd, getMode, getProgman, getSettings, getWindow, iconWatch, keepBottom, sendCommand, setAlwaysOnTop, setStaleProgmanForSmoke, signals, startAdjust, toggleHidden, windowState, windowsCreated,
 } from './window';
 
 // main.ts가 메뉴 항목과 단축키가 부르는 길을 시험 실행에 건넨다.
@@ -42,7 +42,11 @@ export function guardLoginItem(): void {
   };
 }
 
-const js = (win: BrowserWindow, code: string): Promise<unknown> => win.webContents.executeJavaScript(code, true);
+// 실패하면 어느 코드였는지 알 수 있게 앞부분을 붙인다(Electron의 오류는 "Script failed to execute"뿐이다).
+const js = (win: BrowserWindow, code: string): Promise<unknown> =>
+  win.webContents.executeJavaScript(code, true).catch((e: unknown) => {
+    throw new Error(`${String(e)} [${code.slice(0, 120)}]`);
+  });
 // 화면이 죽어 있는 동안에는 executeJavaScript가 던지거나 끝나지 않을 수 있다. 1초 안에 답이 없으면 fallback이다.
 async function jsOr(win: BrowserWindow, code: string, fallback: unknown): Promise<unknown> {
   try {
@@ -354,26 +358,40 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
   // 0) 숨겼다가 다시 보인 뒤에도 단추가 눌린다(2026-12-04 사용자: "캘린더 숨기기 후 오른쪽아래 트레이에서 다시 열었는데 ... 이거 안눌려",
   // "월 넘기는것도 안눌린다"). 날짜 칸 위(흘려보내는 중)에서 숨기고 보인 뒤 "다음 달" 단추로 옮겨 실제로 누른다.
   {
-    const nextAt = (await js(win, "(() => { const r = document.querySelector('.app-nav [aria-label=\"다음 달\"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()")) as { x: number; y: number };
+    const nextAt = (await js(win, "(() => { const b = document.querySelector('.app-nav [aria-label^=\"다음\"]'); if (!b) return { x: -1, y: -1, diag: location.hash + ' | ' + (document.querySelector('.app-nav')?.outerHTML.slice(0, 300) ?? 'no nav') + ' | ' + document.body.className + ' ' + (document.querySelector('#app')?.firstElementChild?.className ?? '') }; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()")) as { x: number; y: number; diag?: string };
+    if (nextAt.diag !== undefined) out.hideShowDiag = nextAt.diag;
     const ptNext = screen.dipToScreenPoint({ x: b.x + nextAt.x, y: b.y + nextAt.y });
-    const title = (): Promise<unknown> => js(win, "document.querySelector('.app-head h2').textContent + document.querySelector('.app-head .year').textContent").catch(() => '');
+    const title = (): Promise<unknown> => js(win, "document.querySelector('.grid.current .cell')?.dataset.key ?? ''").catch(() => '');
+    await js(win, "window.__downs = 0; window.__clicks = 0; document.addEventListener('mousedown', () => { window.__downs++; }, true); document.addEventListener('click', () => { window.__clicks++; }, true); 1");
+    const counts = (): Promise<unknown> => js(win, "window.__downs + '/' + window.__clicks").catch(() => '?');
+    // 단추로 옮겨 실제로 누르고, 쪽이 넘어갔는지 본다. 넘어갔으면 되돌린다.
+    const clickNext = async (tag: string): Promise<void> => {
+      await goTo(pt.x, pt.y);
+      await sleep(300);
+      await goTo(ptNext.x, ptNext.y);
+      out[tag + 'ButtonTaken'] = await until(() => !iconWatch.passThrough(), 2000);
+      out[tag + 'PointOwn'] = rootAt(ptNext.x, ptNext.y) === own;
+      { const c = new Int32Array(2); GetCursorPos(c); out[tag + 'Cursor'] = [c[0], c[1], ptNext.x, ptNext.y]; }
+      { const p = screen.getCursorScreenPoint(); const wb = win.getBounds(); const x = p.x - wb.x; const y = p.y - wb.y; out[tag + 'Ptr'] = [x, y, Math.round(nextAt.x), Math.round(nextAt.y), await js(win, 'document.elementFromPoint(' + x + ',' + y + ')?.className ?? null').catch(() => '?')]; }
+      { const samples: boolean[] = []; for (let k = 0; k < 6; k++) { samples.push(iconWatch.passThrough()); await sleep(100); } out[tag + 'PassSamples'] = samples.map((v) => (v ? 1 : 0)).join(''); }
+      if (!out[tag + 'PointOwn']) return;
+      const before = await title();
+      await send(mouse(0x0002), mouse(0x0004));
+      out[tag + 'Clicked'] = await until(async () => (await title()) !== before, 2000);
+      out[tag + 'Counts'] = await counts();
+      if (out[tag + 'Clicked']) await js(win, "document.querySelector('.app-nav [aria-label^=\"이전\"]').click(); 1").catch(() => {});
+      await sleep(600); // 다음 누름과 두 번 누르기로 묶이지 않게
+    };
+    await clickNext('beforeHide'); // 숨기기 전: 이 시험의 누르기가 듣는지 견줄 것
+    await goTo(pt.x, pt.y);
+    await until(() => deskMouse.armed(), 2000);
     out.hideShowArmedBefore = iconWatch.passThrough();
     toggleHidden();
     await sleep(400);
     toggleHidden();
     await sleep(600);
     await raise();
-    await goTo(pt.x, pt.y);
-    await sleep(300);
-    await goTo(ptNext.x, ptNext.y);
-    out.hideShowButtonTaken = await until(() => !iconWatch.passThrough(), 2000);
-    out.hideShowPointOwn = rootAt(ptNext.x, ptNext.y) === own;
-    if (out.hideShowPointOwn) {
-      const before = await title();
-      await send(mouse(0x0002), mouse(0x0004));
-      out.hideShowClicked = await until(async () => (await title()) !== before, 2000);
-      if (out.hideShowClicked) await js(win, "document.querySelector('.app-nav [aria-label=\"이전 달\"]').click(); 1").catch(() => {});
-    }
+    await clickNext('hideShow');
     await sleep(600); // 다음 누름과 두 번 누르기로 묶이지 않게
     await goTo(pt.x, pt.y);
     await until(() => deskMouse.armed(), 2000);
@@ -520,6 +538,57 @@ async function attach(_rt: Runtime, desk: Desk): Promise<Result> {
     toolWindowDuring.push(toolStyle());
   }
   const atBottomAfterInteractive = await until(bottomNow, 2000);
+  // 맨 위에 보기: Electron의 값이 아니라 실제 창의 WS_EX_TOPMOST를 본다(2026-12-04 사용자: "맨위로 보기체크 했는데, 브라우저 띄우면 가려 지는데?").
+  // 켠 직후, 입력을 받았다가 끝난 뒤, 숨겼다 보인 뒤, 끈 뒤.
+  const topEx = (): boolean => (getExStyle(getHwnd()) & 0x8) !== 0;
+  const topSteps: Record<string, boolean | string> = {};
+  let topStep = 'start';
+  try {
+    // 제목 줄 메뉴("…")가 닫힐 때 부르는 keepBottom이 항목을 누른 것(맨 위에 보기 켜기)보다 먼저 오는 차례: 다음 턴의 맨 아래로 보내기가
+    // 맨 위 표시를 지우면 안 된다. 창을 위로 올려 맨 아래가 아니게 한 뒤 같은 차례에 둘을 부른다.
+    first0.moveTop();
+    await sleep(300);
+    topStep = 'menuRace';
+    const assertsBefore = blocked.bottomAsserts;
+    topSteps.menuRaceBottomBefore = isAtBottom(windowsBelow(getHwnd(), getProgman()), getProgman());
+    keepBottom();
+    setAlwaysOnTop(true);
+    await sleep(600);
+    topSteps.menuRace = topEx();
+    topSteps.menuRaceBottomCalls = String(blocked.bottomAsserts - assertsBefore);
+    setAlwaysOnTop(false);
+    await sleep(600);
+    setAlwaysOnTop(true);
+    await sleep(500);
+    topStep = 'on'; topSteps.on = topEx();
+    topStep = 'onElectron'; topSteps.onElectron = first0.isAlwaysOnTop();
+    await js(first0, 'window.calfifDesktop.setInteractive(true)');
+    await sleep(400);
+    topStep = 'interactive'; topSteps.interactive = topEx();
+    await js(first0, 'window.calfifDesktop.setInteractive(false)');
+    await sleep(600);
+    topStep = 'afterInput'; topSteps.afterInput = topEx();
+    toggleHidden();
+    await sleep(300);
+    toggleHidden();
+    await sleep(600);
+    topStep = 'afterHideShow'; topSteps.afterHideShow = topEx();
+    // 밖에서 맨 위 표시가 지워져도(사용자의 앱에서 본 상태) 앱이 2초 안팎에 다시 건다(window.ts의 keepTop).
+    const reBefore = blocked.topReasserts;
+    setTopmost(getHwnd(), false);
+    await sleep(150);
+    topSteps.stripped = !topEx();
+    await until(topEx, 4000);
+    topStep = 'recovered'; topSteps.recovered = topEx();
+    topSteps.reasserts = String(blocked.topReasserts - reBefore);
+    setAlwaysOnTop(false);
+    await sleep(600);
+    topStep = 'off'; topSteps.off = topEx();
+  } catch (e) {
+    topSteps.error = topStep + ': ' + String(e);
+    setAlwaysOnTop(false);
+  }
+  const onTopReal = topSteps.menuRace === true && topSteps.on === true && topSteps.interactive === true && topSteps.afterInput === true && topSteps.afterHideShow === true && topSteps.recovered === true && topSteps.off === false;
   const ime = await deskProbe(first0);
 
   const shotInfo = await capture(first0, 'attach');
@@ -543,6 +612,22 @@ async function attach(_rt: Runtime, desk: Desk): Promise<Result> {
   const second = win ? await measure(win) : null;
   // 맨 아래로 보낸 횟수는 여기까지(보통의 동작)만 센다. 아래 시험은 일부러 맨 아래가 아닌 상태를 만든다.
   const bottomAssertsNormal = blocked.bottomAsserts;
+
+  // 맨 위에 보기를 켠 채 창을 새로 만들면(앱을 다시 켬, 탐색기 재시작) 새 창도 실제로 맨 위여야 한다.
+  if (win) {
+    setAlwaysOnTop(true);
+    const createdBeforeTop = windowsCreated();
+    win.destroy();
+    await until(() => windowsCreated() > createdBeforeTop && getMode() === 'owned', 5000);
+    const topWin = getWindow();
+    if (topWin) await until(async () => (await jsOr(topWin, RENDERED, '')) === 'calendar' && !topWin.isFocusable(), 15000);
+    await sleep(1500);
+    topSteps.afterRecreate = topEx();
+    topSteps.afterRecreateElectron = topWin?.isAlwaysOnTop() ?? false;
+    setAlwaysOnTop(false);
+    await sleep(500);
+    win = getWindow();
+  }
 
   // 앱이 끝나는 중이 아니면 창을 닫을 수 없다(Alt+F4와 같은 길). 닫혔으면 다시 만든 창으로 이어 간다.
   let closeBlocked = false;
@@ -574,7 +659,7 @@ async function attach(_rt: Runtime, desk: Desk): Promise<Result> {
     toolWindowWhileInteractive: toolWindowDuring[0], toolWindowAfterInteractive: toolWindowDuring[1], atBottomAfterInteractive, closeBlocked,
     recreated, ownerIsProgmanAfterRecreate: second?.ownerIsProgman ?? false, atBottomAfterRecreate: second?.atBottom ?? false, minimizeRestored, ...crash, ...ownerLost,
     loginItemCalls, nativeLoaded: nativeLoaded(), nestedNativeCalls: nestedNativeCalls(), bottomAsserts: bottomAssertsNormal, bottomAssertsTotal: blocked.bottomAsserts,
-    secondInstance: instance, ...shotInfo, editorShot, freeMoveIgnored, ...icons, ime,
+    secondInstance: instance, ...shotInfo, editorShot, freeMoveIgnored, ...icons, ime, topSteps,
   };
   const checks = {
     mode: first.mode === 'owned', ownerIsProgman: first.ownerIsProgman, atBottom: first.atBottom, toolWindow: first.toolWindow,
@@ -588,7 +673,7 @@ async function attach(_rt: Runtime, desk: Desk): Promise<Result> {
     secondInstance: instance.exitCode === 0 && instance.notified, bottomAsserts: bottomAssertsNormal <= 20,
     // 그 자리를 사용자의 창이 덮고 있어 마우스를 보내지 않았으면(skipped) 건너뛴 것으로 둔다.
     deskDrag: ime.skipped !== undefined || (ime.dragToDesk === true && ime.dragOpenedEditor === false), deskMenu: ime.skipped !== undefined || (ime.cellMenu === true && ime.rightSwallowed === true),
-    deskOpen: ime.skipped !== undefined || (ime.editorOpened === true && ime.foreground === true), imeKorean: ime.skipped !== undefined || ime.typedKorean === true, headNotSelected: ime.headSkipped === undefined || ime.headSkipped === '2-3', deskReopenOther: ime.reopenedOther === undefined || (ime.reopenFromEditor === true && ime.reopenedOther === true) || ime.reopenedOther === 'no other cell', deskKeyBlurKeeps: ime.keyBlurLostFocus !== true || ime.keptOnKeyBlur === true, deskOutsideCloses: ime.outsidePointFake !== true || ime.closedOnOutsidePress === true, hideShowClicks: ime.hideShowPointOwn !== true || ime.hideShowClicked === true, hideShowReleased, mouseHookErrors: ime.hookErrors === undefined || ime.hookErrors === 0, freeMoveIgnored, iconsRead: icons.iconGrids > 0 && icons.iconErrors === 0, holeCut: icons.iconCount === 0 || (holeCut && passThroughToggled),
+    deskOpen: ime.skipped !== undefined || (ime.editorOpened === true && ime.foreground === true), imeKorean: ime.skipped !== undefined || ime.typedKorean === true, headNotSelected: ime.headSkipped === undefined || ime.headSkipped === '2-3', deskReopenOther: ime.reopenedOther === undefined || (ime.reopenFromEditor === true && ime.reopenedOther === true) || ime.reopenedOther === 'no other cell', deskKeyBlurKeeps: ime.keyBlurLostFocus !== true || ime.keptOnKeyBlur === true, deskOutsideCloses: ime.outsidePointFake !== true || ime.closedOnOutsidePress === true, hideShowClicks: ime.beforeHideClicked !== true || ime.hideShowPointOwn !== true || ime.hideShowClicked === true, hideShowReleased, onTopReal: onTopReal && topSteps.afterRecreate === true, mouseHookErrors: ime.hookErrors === undefined || ime.hookErrors === 0, freeMoveIgnored, iconsRead: icons.iconGrids > 0 && icons.iconErrors === 0, holeCut: icons.iconCount === 0 || (holeCut && passThroughToggled),
   };
   return { fields, checks };
 }
@@ -1061,7 +1146,7 @@ export async function runSmoke(rt: Runtime, desk: Desk): Promise<void> {
       }),
     ]);
   } catch (e) {
-    result = { fields: { error: String(e) }, checks: { noError: false } };
+    result = { fields: { error: String(e), stack: e instanceof Error ? String(e.stack).split('\n').slice(0, 8).join(' | ') : '' }, checks: { noError: false } };
   }
   const failures = [...Object.entries(result.checks).filter(([, ok]) => !ok).map(([name]) => name), ...(timedOut ? ['timeout'] : [])];
   mkdirSync(rt.statusDir as string, { recursive: true });

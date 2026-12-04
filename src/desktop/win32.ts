@@ -8,6 +8,8 @@ const GWL_STYLE = -16;
 const GW_HWNDNEXT = 2;
 const GW_OWNER = 4;
 const HWND_BOTTOM = 1;
+const HWND_TOPMOST = -1;
+const HWND_NOTOPMOST = -2;
 const SWP_NOSIZE = 0x1;
 const SWP_NOMOVE = 0x2;
 const SWP_NOZORDER = 0x4;
@@ -197,6 +199,25 @@ export function createWin32(load: () => Api = loadUser32, log: (message: string)
     }
   }
 
+  // 맨 위 표시(WS_EX_TOPMOST)를 건다(on) 또는 뗀다. 활성화하지 않는다. 못 하면 false다.
+  function setTopmost(h: Hwnd, on: boolean): boolean {
+    const f = u();
+    if (!f) return false;
+    if (busy) {
+      nested += 1;
+      return false;
+    }
+    busy = true;
+    try {
+      return f.SetWindowPos(h, on ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE) !== 0;
+    } catch (e) {
+      fail('SetWindowPos', e);
+      return false;
+    } finally {
+      busy = false;
+    }
+  }
+
   // h 바로 아래 창부터 Progman까지(포함)를 위에서 아래 순서로 돌려준다. Progman을 못 만나면 끝까지(limit까지).
   // owner: 소유자 창(GW_OWNER). visible: WS_VISIBLE. 모양을 읽지 못하면(0) 보이는 창으로 본다(달력이 남의 창을 가리지 않고 더 아래로 가는 쪽).
   // desktopOwned: 소유자나 자신이 Progman이거나 Progman의 자손인 창(DesktopCal의 달력 창은 목록 보기 컨트롤이 소유한다).
@@ -227,7 +248,7 @@ export function createWin32(load: () => Api = loadUser32, log: (message: string)
     return out;
   }
 
-  return { nativeLoaded: (): boolean => u() !== null, nestedNativeCalls: (): number => nested, findProgman, isWindow, getOwner, getExStyle, adopt, setToolStyle, sendToBottom, windowsBelow };
+  return { nativeLoaded: (): boolean => u() !== null, nestedNativeCalls: (): number => nested, findProgman, isWindow, getOwner, getExStyle, adopt, setToolStyle, sendToBottom, setTopmost, windowsBelow };
 }
 
-export const { nativeLoaded, nestedNativeCalls, findProgman, isWindow, getOwner, getExStyle, adopt: adoptWindow, setToolStyle, sendToBottom, windowsBelow } = createWin32();
+export const { nativeLoaded, nestedNativeCalls, findProgman, isWindow, getOwner, getExStyle, adopt: adoptWindow, setToolStyle, sendToBottom, setTopmost, windowsBelow } = createWin32();
