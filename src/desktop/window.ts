@@ -13,6 +13,7 @@ import { adoptWindow, findProgman, isWindow, sendToBottom, setToolStyle, windows
 const WM_WINDOWPOSCHANGED = 0x47;
 const ATTACH_FALLBACK_MS = 2000;
 const PROGMAN_POLL_MS = 5000;
+const POINTER_POLL_MS = 80; // 흘려보내는 동안 커서 자리를 읽는 간격(watchPointer). 흘려보내지 않을 때는 아무것도 하지 않는다.
 const DISPLAY_DEBOUNCE_MS = 500;
 /** 창이 앞에 온 뒤 글 칸의 초점을 다시 주라고 하기까지(ms). 바로 그때 주면 입력기가 아직 붙지 않아 듣지 않을 수 있다. */
 const IME_REFOCUS_DELAY_MS = 200;
@@ -394,6 +395,42 @@ export function setPassThrough(on: boolean, armed = false): void {
   pushMouse();
 }
 
+/**
+ * 흘려보내기를 풀고 화면이 다음 움직임에 다시 정하게 한다. 숨길 때와 보일 때 부른다: 흘려보내던 채로 숨겼다가 보이면 단추("...", 월 넘기기)가
+ * 눌리지 않았다(2026-12-04 사용자). 그 순간 창이 마우스를 받게 두면 첫 움직임이 화면에 바로 가고, 다시 흘려보낼 때 Electron이 넘겨주기를
+ * 처음부터 건다.
+ */
+function resetMouse(win: BrowserWindow): void {
+  mouseArmed = false;
+  if (passThrough) {
+    passThrough = false;
+    win.setIgnoreMouseEvents(false);
+  }
+  lastPointer = '';
+  sendCommand({ type: 'mouseReset' });
+  pushMouse();
+}
+
+/**
+ * 흘려보내는 동안 커서가 창 위에서 움직이면 그 자리를 화면에 보낸다(창 좌표). 화면은 forward로 오는 mousemove로도 정하지만, 그것이
+ * 끊기면(숨겼다 보인 뒤 단추가 안 눌리던 것) 단추 위에 와도 모른 채 계속 흘려보낸다. 이 길이 있으면 단추 위에 오는 순간 창이 다시 받는다.
+ * 창 메시지 처리 밖(타이머)에서만 부른다.
+ */
+let lastPointer = '';
+function watchPointer(): void {
+  const win = getWindow();
+  if (!win || !passThrough || windowState.hidden || !win.isVisible()) return;
+  const p = screen.getCursorScreenPoint();
+  const b = win.getBounds();
+  const x = p.x - b.x;
+  const y = p.y - b.y;
+  if (x < 0 || y < 0 || x >= b.width || y >= b.height) return;
+  const key = `${x},${y}`;
+  if (key === lastPointer) return;
+  lastPointer = key;
+  sendCommand({ type: 'pointer', x, y });
+}
+
 function applyIconGrid(): void {
   try {
     iconRects = iconGrid ? iconScreenRects(iconGrid).map((r) => screen.screenToDipRect(null, r)) : [];
@@ -665,6 +702,7 @@ export function showWindow(): void {
   windowState.hidden = false;
   const win = getWindow();
   if (win && mode !== null && !win.isVisible()) win.showInactive();
+  if (win) resetMouse(win);
   keepBottom();
   pushMouse();
 }
@@ -676,7 +714,9 @@ export function toggleHidden(): void {
   if (windowState.hidden) return showWindow();
   if (windowState.adjusting) return;
   windowState.hidden = true;
-  getWindow()?.hide();
+  const win = getWindow();
+  win?.hide();
+  if (win) resetMouse(win);
   pushMouse();
 }
 
@@ -717,6 +757,7 @@ export function startDesktopWindow(rt: Runtime, preload: string, iconWorkerFile 
   watchDisplays();
   createDesktopWindow();
   startIconWatch();
+  setInterval(watchPointer, POINTER_POLL_MS);
   setInterval(() => {
     if (!quitting && current && mode === 'owned' && ownerStatus(isWindow(currentProgman)) === 'lost') reattacher.ownerLost();
   }, PROGMAN_POLL_MS);

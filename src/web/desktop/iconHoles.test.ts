@@ -58,4 +58,33 @@ describe('PC 앱: 바탕화면 아이콘 자리 뚫기', () => {
     handle.destroy();
     expect(bridge.calls.at(-1)).toEqual(['setPassThrough', false, false]);
   });
+
+  it('메인이 보낸 커서 자리(pointer)로도 정하고, 흘려보내기를 풀었다는 알림(mouseReset) 뒤에는 같은 자리라도 다시 알린다 (2026-12-04)', () => {
+    const cal = document.createElement('div');
+    cal.className = 'calendar';
+    cal.innerHTML = '<header><button class="next">다음</button></header><div class="grid current"><button class="cell" data-key="2026-11-20">메모</button></div>';
+    document.body.append(cal);
+    const bridge = new FakeBridge();
+    const handle = mountIconHoles(bridge, () => cal, () => false);
+    const cell = cal.querySelector('.cell')!;
+    const next = cal.querySelector('.next')!;
+    const at = vi.spyOn(document, 'elementFromPoint');
+    at.mockReturnValue(cell);
+    bridge.emit({ type: 'pointer', x: 50, y: 80 }); // 날짜 칸 위: 흘려보낸다
+    at.mockReturnValue(next);
+    bridge.emit({ type: 'pointer', x: 300, y: 10 }); // forward의 mousemove 없이 단추 위에 왔다: 달력이 받는다
+    at.mockReturnValue(cell);
+    bridge.emit({ type: 'pointer', x: 50, y: 80 });
+    bridge.emit({ type: 'mouseReset' }); // 숨겼다 보였다: 메인이 흘려보내기를 풀었다
+    bridge.emit({ type: 'pointer', x: 51, y: 80 });
+    expect(bridge.calls.filter((c) => c[0] === 'setPassThrough')).toEqual([
+      ['setPassThrough', true, true],
+      ['setPassThrough', false, false],
+      ['setPassThrough', true, true],
+      ['setPassThrough', true, true],
+    ]);
+    handle.destroy();
+    bridge.emit({ type: 'pointer', x: 50, y: 80 }); // 내린 뒤에는 듣지 않는다
+    expect(bridge.calls.filter((c) => c[0] === 'setPassThrough').length).toBe(5);
+  });
 });

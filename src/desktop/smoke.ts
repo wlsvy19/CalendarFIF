@@ -13,7 +13,7 @@ import type { Runtime, Scenario } from './runtime';
 import { loadDesktopSettings } from './settings';
 import { findProgman, getExStyle, getOwner, isWindow, nativeLoaded, nestedNativeCalls, windowsBelow } from './win32';
 import {
-  blocked, deskMouse, displayInfos, getHwnd, getMode, getProgman, getSettings, getWindow, iconWatch, sendCommand, setAlwaysOnTop, setStaleProgmanForSmoke, signals, startAdjust, windowState, windowsCreated,
+  blocked, deskMouse, displayInfos, getHwnd, getMode, getProgman, getSettings, getWindow, iconWatch, sendCommand, setAlwaysOnTop, setStaleProgmanForSmoke, signals, startAdjust, toggleHidden, windowState, windowsCreated,
 } from './window';
 
 // main.ts가 메뉴 항목과 단축키가 부르는 길을 시험 실행에 건넨다.
@@ -351,6 +351,33 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
     await restore();
     return { ...out, skipped: 'not armed or point not fake desktop' };
   }
+  // 0) 숨겼다가 다시 보인 뒤에도 단추가 눌린다(2026-12-04 사용자: "캘린더 숨기기 후 오른쪽아래 트레이에서 다시 열었는데 ... 이거 안눌려",
+  // "월 넘기는것도 안눌린다"). 날짜 칸 위(흘려보내는 중)에서 숨기고 보인 뒤 "다음 달" 단추로 옮겨 실제로 누른다.
+  {
+    const nextAt = (await js(win, "(() => { const r = document.querySelector('.app-nav [aria-label=\"다음 달\"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()")) as { x: number; y: number };
+    const ptNext = screen.dipToScreenPoint({ x: b.x + nextAt.x, y: b.y + nextAt.y });
+    const title = (): Promise<unknown> => js(win, "document.querySelector('.app-head h2').textContent + document.querySelector('.app-head .year').textContent").catch(() => '');
+    out.hideShowArmedBefore = iconWatch.passThrough();
+    toggleHidden();
+    await sleep(400);
+    toggleHidden();
+    await sleep(600);
+    await raise();
+    await goTo(pt.x, pt.y);
+    await sleep(300);
+    await goTo(ptNext.x, ptNext.y);
+    out.hideShowButtonTaken = await until(() => !iconWatch.passThrough(), 2000);
+    out.hideShowPointOwn = rootAt(ptNext.x, ptNext.y) === own;
+    if (out.hideShowPointOwn) {
+      const before = await title();
+      await send(mouse(0x0002), mouse(0x0004));
+      out.hideShowClicked = await until(async () => (await title()) !== before, 2000);
+      if (out.hideShowClicked) await js(win, "document.querySelector('.app-nav [aria-label=\"이전 달\"]').click(); 1").catch(() => {});
+    }
+    await sleep(600); // 다음 누름과 두 번 누르기로 묶이지 않게
+    await goTo(pt.x, pt.y);
+    await until(() => deskMouse.armed(), 2000);
+  }
   // 1) 끌기: 가짜 바탕화면이 누름과 뗌을 받는다.
   await send(mouse(0x0002)); // 왼쪽 누름
   await sleep(50);
@@ -457,7 +484,16 @@ async function attach(_rt: Runtime, desk: Desk): Promise<Result> {
     first0.setBounds(keep);
     await until(async () => !String(await js(first0, clip)).includes('evenodd') || keep.x === icon.x, 4000);
   }
-  const icons = { iconGrids: iconWatch.grids, iconErrors: iconWatch.errors, iconLastError: iconWatch.lastError, holesSent: iconWatch.holesSent, iconCount: iconWatch.rects().length, holeCut, passThroughToggled };
+  // 흘려보내던 채로 숨겼다가 보이면 흘려보내기를 풀고 화면이 다시 정한다(2026-12-04 사용자: 트레이에서 다시 연 뒤 단추가 안 눌렸다).
+  await js(first0, 'window.calfifDesktop.setPassThrough(true); 1');
+  const passBeforeHide = await until(() => iconWatch.passThrough(), 2000);
+  toggleHidden();
+  await sleep(300);
+  const releasedOnHide = !iconWatch.passThrough();
+  toggleHidden();
+  await sleep(300);
+  const hideShowReleased = passBeforeHide && releasedOnHide && !iconWatch.passThrough() && first0.isVisible();
+  const icons = { iconGrids: iconWatch.grids, iconErrors: iconWatch.errors, iconLastError: iconWatch.lastError, holesSent: iconWatch.holesSent, iconCount: iconWatch.rects().length, holeCut, passThroughToggled, hideShowReleased };
   const first = await measure(win);
   const bridgeKeys = (await js(win, 'Object.keys(window.calfifDesktop || {}).sort()')) as string[];
   const rendererGlobals = (await js(win, '[typeof require, typeof process].join(",")')) as string;
@@ -552,7 +588,7 @@ async function attach(_rt: Runtime, desk: Desk): Promise<Result> {
     secondInstance: instance.exitCode === 0 && instance.notified, bottomAsserts: bottomAssertsNormal <= 20,
     // 그 자리를 사용자의 창이 덮고 있어 마우스를 보내지 않았으면(skipped) 건너뛴 것으로 둔다.
     deskDrag: ime.skipped !== undefined || (ime.dragToDesk === true && ime.dragOpenedEditor === false), deskMenu: ime.skipped !== undefined || (ime.cellMenu === true && ime.rightSwallowed === true),
-    deskOpen: ime.skipped !== undefined || (ime.editorOpened === true && ime.foreground === true), imeKorean: ime.skipped !== undefined || ime.typedKorean === true, headNotSelected: ime.headSkipped === undefined || ime.headSkipped === '2-3', deskReopenOther: ime.reopenedOther === undefined || (ime.reopenFromEditor === true && ime.reopenedOther === true) || ime.reopenedOther === 'no other cell', deskKeyBlurKeeps: ime.keyBlurLostFocus !== true || ime.keptOnKeyBlur === true, deskOutsideCloses: ime.outsidePointFake !== true || ime.closedOnOutsidePress === true, mouseHookErrors: ime.hookErrors === undefined || ime.hookErrors === 0, freeMoveIgnored, iconsRead: icons.iconGrids > 0 && icons.iconErrors === 0, holeCut: icons.iconCount === 0 || (holeCut && passThroughToggled),
+    deskOpen: ime.skipped !== undefined || (ime.editorOpened === true && ime.foreground === true), imeKorean: ime.skipped !== undefined || ime.typedKorean === true, headNotSelected: ime.headSkipped === undefined || ime.headSkipped === '2-3', deskReopenOther: ime.reopenedOther === undefined || (ime.reopenFromEditor === true && ime.reopenedOther === true) || ime.reopenedOther === 'no other cell', deskKeyBlurKeeps: ime.keyBlurLostFocus !== true || ime.keptOnKeyBlur === true, deskOutsideCloses: ime.outsidePointFake !== true || ime.closedOnOutsidePress === true, hideShowClicks: ime.hideShowPointOwn !== true || ime.hideShowClicked === true, hideShowReleased, mouseHookErrors: ime.hookErrors === undefined || ime.hookErrors === 0, freeMoveIgnored, iconsRead: icons.iconGrids > 0 && icons.iconErrors === 0, holeCut: icons.iconCount === 0 || (holeCut && passThroughToggled),
   };
   return { fields, checks };
 }

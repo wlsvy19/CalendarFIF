@@ -10,6 +10,9 @@ import type { CalfifDesktop, HoleRect } from '../../desktop/api';
  * 그 자리가 날짜 칸이면 armed도 알린다. 그때 메인의 마우스 훅이 두 번 누르기와 오른쪽 누르기를 알아채 deskClick으로 돌려준다
  * (src/desktop/deskClicks.ts). 단추(년도, 월, 넘기기, 설정, 카운트다운 칩)는 달력이 직접 받는다.
  * blocked()가 true인 동안(편집이나 설정, 칸 메뉴, 년월 고르기가 떠 있음, 위치 조정 중)은 달력이 마우스를 받는다.
+ * 흘려보내는 동안 메인이 커서 자리를 직접 읽어 보내기도 한다(pointer). forward로 오는 움직임이 끊겨도 단추 위에 오면 달력이 다시
+ * 받게 하려는 것이다(2026-12-04 사용자: 숨겼다가 트레이에서 다시 연 뒤 "..."와 월 넘기기가 안 눌렸다). 메인이 흘려보내기를 풀었으면
+ * (mouseReset: 숨기기, 보이기) 알린 것을 잊고 다음 움직임에 다시 정한다.
  */
 export function holesPath(holes: HoleRect[], box: { left: number; top: number; width: number; height: number }): string {
   const n = (v: number): string => String(Math.round(v * 10) / 10);
@@ -70,6 +73,14 @@ export function mountIconHoles(bridge: CalfifDesktop, target: () => HTMLElement 
     told = null; // 메인이 마우스 받기를 되돌렸을 수 있다. 다음 움직임에 다시 알린다.
     paint();
   });
+  const stopCommands = bridge.onCommand((c) => {
+    if (c.type === 'pointer') {
+      last = { x: c.x, y: c.y };
+      decide(c.x, c.y, document.elementFromPoint(c.x, c.y));
+    } else if (c.type === 'mouseReset') {
+      told = null;
+    }
+  });
   window.addEventListener('mousemove', onMove, { passive: true });
   window.addEventListener('resize', paint);
   return {
@@ -81,6 +92,7 @@ export function mountIconHoles(bridge: CalfifDesktop, target: () => HTMLElement 
     },
     destroy() {
       stop();
+      stopCommands();
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('resize', paint);
       clipped?.style.removeProperty('clip-path');
