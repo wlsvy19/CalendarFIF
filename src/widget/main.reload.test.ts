@@ -39,7 +39,7 @@ function withView() {
   const view = { state: [message(1), 'visible'] as [string, string] | [string, string, string], reads: 0, presented: 0, loaded: [] as string[], close: (): void => {} };
   (globalThis as Record<string, unknown>).WebView = class {
     async loadURL(url: string): Promise<void> {
-      view.loaded.push(url);
+      view.loaded.push(url.replace(/[#&]wl=[^&]*$/, '')); // 위젯의 로그인은 따로 본다(withLogin)
     }
     present(): Promise<void> {
       view.presented += 1;

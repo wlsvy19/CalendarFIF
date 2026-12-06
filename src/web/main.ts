@@ -59,11 +59,25 @@ import { FirestoreMonthStore } from '../sync/firestoreStore';
 import { Outbox } from '../sync/outbox';
 import { PENDING_GLOBAL, pendingTeller, widgetHold } from './widgetBridge';
 import { silenceSdkLogs } from './widgetLog';
+import { adoptWidgetLogin } from './widgetLogin';
 import { announceWidgetPage, recalledMonth, rememberMonth } from './widgetPages';
 import { seededSource, type LoadTimes } from './monthSeed';
 import { SyncEngine } from '../sync/engine';
 
+// 위젯에서 연 화면이면 위젯이 넘긴 로그인을 Auth가 시작하기 전에 적어 둔다(widgetLogin.ts).
+const adoptedLogin =
+  import.meta.env.VITE_DESKTOP !== '1' &&
+  adoptWidgetLogin(location, localStorage, import.meta.env.VITE_FIREBASE_API_KEY, (url) => history.replaceState(history.state, '', url));
 const { app, auth, db } = initFirebase(import.meta.env);
+// 넘겨받은 갱신 토큰이 죽었으면(비밀번호를 바꾼 뒤 등) Auth는 사용자를 지우지 않아 빈 달력이 남는다. 그때는 로그아웃해 로그인 화면을 보인다.
+if (adoptedLogin) {
+  void auth.authStateReady().then(() =>
+    auth.currentUser?.getIdToken().catch((e: unknown) => {
+      const code = (e as { code?: unknown } | null)?.code;
+      if (code !== 'auth/network-request-failed') void signOut(auth);
+    }),
+  );
+}
 // 사용자 추가는 두 번째 앱 인스턴스에서 계정을 만든다. 지금 로그인은 바뀌지 않는다.
 const accounts = firebaseAccountMaker(app.options, {
   emulatorAuthUrl: import.meta.env.VITE_USE_EMULATOR === '1' ? 'http://127.0.0.1:9095' : undefined,

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setOfficialHolidays } from '../core/holidays';
 import type { Config } from './api';
 import { drawnTexts, makeFakeHost, nativeTexts, widgetRecord, type FakeAnswer, type FakeNode, type FakeHost, type FakeOptions, type FakeRequest, type FakeWidgetRecord } from './fakeHost';
-import { alarmReport, readCache, run } from './main';
+import { alarmReport, readCache, run, withLogin } from "./main";
 import { POLL_JS, PROBE_JS } from './pending';
 import { PALETTES } from './theme';
 
@@ -1244,7 +1244,7 @@ describe('위젯을 눌렀을 때 여는 곳(매개변수 inapp)', () => {
     class WebView {
       async loadURL(url: string): Promise<void> {
         if (fail) throw new Error('연결할 수 없다');
-        log.loaded.push(url);
+        log.loaded.push(url.replace(/[#&]wl=[^&]*$/, '')); // 위젯의 로그인은 따로 본다(withLogin)
       }
       async present(fullscreen?: boolean): Promise<void> {
         log.presented.push(fullscreen);
@@ -1627,11 +1627,14 @@ describe('위젯에서 연 달력이 아직 올리지 못한 편집', () => {
 describe('위젯에서 연 달력의 주소와 상태', () => {
   const NOW = now().getTime();
   const cacheOf = (h: FakeHost): Record<string, unknown> => JSON.parse(h.state.files.get(CACHE) ?? '{}');
+  let raw: string[] = [];
   const openWith = async (appUrl: string): Promise<string[]> => {
     const loaded: string[] = [];
+    raw = [];
     (globalThis as Record<string, unknown>).WebView = class {
       async loadURL(url: string): Promise<void> {
-        loaded.push(url);
+        loaded.push(url.replace(/[#&]wl=[^&]*$/, ''));
+        raw.push(url);
       }
       async present(): Promise<void> {}
     };
@@ -1646,6 +1649,11 @@ describe('위젯에서 연 달력의 주소와 상태', () => {
     expect(await openWith('https://example.test/')).toEqual([`https://example.test/?via=widget&t=${NOW}`]);
     expect(await openWith('https://example.test')).toEqual([`https://example.test?via=widget&t=${NOW}`]);
     expect(await openWith('https://example.test/app?x=1#2026-11-03')).toEqual([`https://example.test/app?x=1&via=widget&t=${NOW}#2026-11-03`]);
+  });
+
+  it('키체인의 위젯 로그인을 # 뒤에 붙여 달력이 로그인을 다시 묻지 않게 한다', async () => {
+    await openWith('https://example.test/');
+    expect(raw).toEqual([`https://example.test/?via=widget&t=${NOW}#wl=owner-test-uid.RT1`]);
   });
 
   it('Scriptable처럼 브라우저의 URL이 없어도 붙인다(0.9.8까지는 new URL로 만들다가 아이폰에서 아무것도 붙지 않았다)', async () => {
@@ -1960,5 +1968,14 @@ describe('쪽 끝에 보이는 다른 달의 칸', () => {
     await run(host, cfg, now);
     expect(drawnTexts(host)).toContain('방금 쓴 것');
     expect(drawnTexts(host)).not.toContain('12월 일');
+  });
+});
+
+describe('withLogin', () => {
+  it('위젯의 로그인을 주소의 # 뒤에 붙인다', async () => {
+
+    expect(withLogin('https://example.test/?via=widget&t=1', 'owner-test-uid', 'tok/1')).toBe('https://example.test/?via=widget&t=1#wl=owner-test-uid.tok%2F1');
+    expect(withLogin('https://example.test/?via=widget#2026-12-06', 'u', 't')).toBe('https://example.test/?via=widget#2026-12-06&wl=u.t');
+    expect(withLogin('https://example.test/', '', 't')).toBe('https://example.test/');
   });
 });

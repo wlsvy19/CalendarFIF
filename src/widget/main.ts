@@ -372,6 +372,31 @@ function withVia(appUrl: string, at: Date): string {
   return `${head}${head.includes('?') ? '&' : '?'}via=widget&t=${at.getTime()}${hash}`;
 }
 
+/** src/web/widgetLogin.ts의 LOGIN_HASH와 같아야 한다. */
+export const LOGIN_HASH = 'wl';
+
+/**
+ * 위젯의 로그인(키체인의 갱신 토큰과 계정 ID)을 주소의 # 뒤에 붙인다. 위젯에서 연 달력이 그것을 이어받아 로그인을 다시 묻지 않는다
+ * (2026-12-06 사용자: "위젯눌러서들어갈때 로그인하라고 자꾸뜨는데 이거 로그인 계속 되게 해라 그냥". src/web/widgetLogin.ts).
+ * # 뒤는 서버로 가지 않고, 웹앱이 읽자마자 주소에서 지운다. 로그인이 없으면 주소를 그대로 준다.
+ */
+export function withLogin(url: string, uid: string, refreshToken: string): string {
+  if (uid === '' || refreshToken === '') return url;
+  const part = `${LOGIN_HASH}=${encodeURIComponent(uid)}.${encodeURIComponent(refreshToken)}`;
+  return url.includes('#') ? `${url}&${part}` : `${url}#${part}`;
+}
+
+/** 키체인의 위젯 로그인을 붙인 주소. 읽지 못하면 그대로. */
+function loginUrl(host: Host, url: string): string {
+  try {
+    const token = host.Keychain.contains(REFRESH_KEY) ? host.Keychain.get(REFRESH_KEY) : '';
+    const uid = host.Keychain.contains(UID_KEY) ? host.Keychain.get(UID_KEY) : '';
+    return withLogin(url, uid, token);
+  } catch {
+    return url;
+  }
+}
+
 /**
  * 가려진 달력이 바뀌어 갈 안내 쪽의 주소(웹앱의 closed.html. src/web/widgetPages.ts의 CLOSED_PAGE와 같아야 한다). 주소가 https가 아니면 빈 글.
  * 글로 만든다(Scriptable에는 브라우저의 URL이 없다).
@@ -720,7 +745,7 @@ async function openCalendarInApp(host: Host, cfg: Config, now: () => Date, each 
     } catch {
       // 타이머가 없으면 불러오기가 끝날 때만 시작한다.
     }
-    void Promise.resolve(view.loadURL(withVia(cfg.appUrl, now())))
+    void Promise.resolve(view.loadURL(loginUrl(host, withVia(cfg.appUrl, now()))))
       .then(startWatching)
       .catch(() => {
         // 불러오지 못하면 빈 화면이 남는다. 닫으면 끝난다.
