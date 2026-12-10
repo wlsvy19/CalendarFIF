@@ -16,7 +16,7 @@ import { buildScene, messageScene, otherMonthsShown, type MonthData, type Scene 
 import { widgetSize, type Family, type Size } from './sizes';
 import type { Theme } from './theme';
 import { buildTree, messageTree, type Tree } from './tree';
-import { checkForUpdate, readUpdateState, runWithUpdate, updateLine, versionKey } from './update';
+import { checkForUpdate, forgiveUnfinished, readUpdateState, runWithUpdate, updateLine, versionKey } from './update';
 
 const REFRESH_KEY = 'calendarfif.refreshToken';
 const UID_KEY = 'calendarfif.uid';
@@ -72,7 +72,7 @@ function monthView(env: Env, month: MonthData, offline: boolean): View {
 /**
  * 위젯을 눌렀을 때 열 주소. 기본은 웹앱의 주소다(Scriptable을 거쳐 Safari에서 열린다).
  * 매개변수 inapp이면 이 스크립트를 다시 돌리는 주소를 준다. 그러면 Scriptable 안에서 달력을 연다(openCalendarInApp).
- * 스크립트의 이름을 모르면 웹앱의 주소로 둔다. 오류 위젯은 늘 웹앱의 주소다(그리다 깨진 스크립트를 다시 돌리지 않게).
+ * 스크립트의 이름을 모르면 웹앱의 주소로 둔다. 오류 위젯도 이 주소를 쓴다(0.9.58부터. 글자만 있는 마지막 수단의 오류 위젯만 웹앱의 주소다).
  */
 function tapUrl(host: Host, env: Env, cfg: Config): string {
   if (!env.inapp) return cfg.appUrl;
@@ -1433,15 +1433,22 @@ function drawnErrorWidget(host: Host, cfg: Config, now: () => Date, lines: strin
   } catch {
     return null;
   }
+  // 누르면 보통 위젯과 같은 곳으로 간다(inapp이면 Scriptable 안의 달력. Safari로 가면 위젯과 따로인 로그인을 묻는다).
+  let url = cfg.appUrl;
   try {
-    return toWidget(host, env, message(env, '오류', lines), cfg.appUrl, at);
+    url = tapUrl(host, env, cfg);
+  } catch {
+    // 웹앱 주소로 둔다.
+  }
+  try {
+    return toWidget(host, env, message(env, '오류', lines), url, at);
   } catch {
     // 기본 부품이 깨졌으면 그림으로, 그림이 깨졌으면 기본 부품으로 그린다.
   }
   try {
     return env.image
-      ? renderTree(host, messageTree({ title: '오류', lines }), cfg.appUrl, at, env.force)
-      : makeWidget(host, messageScene({ theme: env.pictureTheme(), size: env.size, title: '오류', lines }), cfg.appUrl, at);
+      ? renderTree(host, messageTree({ title: '오류', lines }), url, at, env.force)
+      : makeWidget(host, messageScene({ theme: env.pictureTheme(), size: env.size, title: '오류', lines }), url, at);
   } catch {
     return null;
   }
@@ -1511,8 +1518,23 @@ export async function run(host: Host, cfg: Config, now: () => Date = () => new D
   await runWithUpdate(host, cfg, now, () => runSelf(host, cfg, now));
 }
 
+/**
+ * 받아 둔 이 버전이 이 아이폰에서 위젯을 그린 적이 있는가(보관 파일의 draws). 있으면 이 버전은 제대로 도는 것으로 본다.
+ * 그때는 늦은 읽기가 끊기거나 잠깐 오류가 나도 붙여 넣은 0.9.0에 돌려주지 않는다(0.9.0이 그린 위젯은 누르면 Safari로 간다).
+ */
+function provenHere(host: Host, cfg: Config): boolean {
+  try {
+    const v = cfg.version ?? '';
+    return v !== '' && drawsOf(cacheObject(host)?.draws).some((d) => d.v === v);
+  } catch {
+    return false;
+  }
+}
+
 async function runSelf(host: Host, cfg: Config, now: () => Date): Promise<void> {
   const inApp = host.config.runsInApp;
+  const proven = !inApp && cfg.handedOver === true && provenHere(host, cfg);
+  if (proven) forgiveUnfinished(host);
   try {
     if (inApp) {
       await runInApp(host, cfg, now);
@@ -1525,7 +1547,8 @@ async function runSelf(host: Host, cfg: Config, now: () => Date): Promise<void> 
     }
   } catch (e) {
     // 넘겨받은 실행이면 오류 위젯을 두지 않고 붙여 넣은 스크립트에 돌려준다. 그쪽이 자기 것으로 그리고 고친 버전을 찾는다(update.ts).
-    if (cfg.handedOver) throw e;
+    // 다만 이 버전이 여기서 그린 적이 있으면 잠깐의 오류로 보고 직접 오류 위젯을 둔다(돌려주면 한 시간 동안 0.9.0이 그려 누르면 Safari로 간다).
+    if (cfg.handedOver && !proven) throw e;
     await deliverError(host, cfg, now, e);
   }
 }

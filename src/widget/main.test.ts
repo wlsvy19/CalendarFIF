@@ -1208,6 +1208,36 @@ describe('자동 업데이트를 이어 붙인 run', () => {
     expect(textsOf(lastWidget(host))).not.toContain(`받아 둔 ${NEWER} / undefined`);
   });
 
+  it('이 버전이 여기서 그린 적이 있으면 넘겨받은 실행이 오류를 내도 던지지 않고, 오류 위젯을 누르면 Scriptable 안으로 간다', async () => {
+    // 0.9.0이 그리는 위젯은 inapp을 몰라 누르면 Safari로 간다(Safari의 로그인은 따로라 로그인 화면이 나온다).
+    const lib = { ...versioned, version: '0.9.58 (2026-12-10)', handedOver: true, baseVersion: '0.9.0 (2026-11-16)' };
+    const drew = { [CACHE]: JSON.stringify({ draws: [{ at: 1, v: lib.version, src: 'server', over: 0, next: 2 }] }) };
+    const host = makeNative({ keychain: loggedIn, files: drew, widgetParameter: 'inapp', scriptName: 'CalendarFIF 달력' });
+    host.Keychain.get = () => { throw new Error('깨짐'); };
+    await run(host, lib, now);
+    expect(textsOf(lastWidget(host))[0]).toBe('오류');
+    expect(lastWidget(host).props.url).toBe(`scriptable:///run/${encodeURIComponent('CalendarFIF 달력')}?open=calendar`);
+    // 그린 적이 없는 버전은 전처럼 던진다(깨진 새 코드를 붙여 넣은 것이 대신한다).
+    const fresh = makeNative({ keychain: loggedIn, files: { [CACHE]: JSON.stringify({ draws: [{ at: 1, v: '0.9.57 (2026-12-10)', src: 'server', over: 0, next: 2 }] }) } });
+    fresh.Keychain.get = () => { throw new Error('깨짐'); };
+    await expect(run(fresh, lib, now)).rejects.toThrow('깨짐');
+  });
+
+  it('이 버전이 여기서 그린 적이 있으면 끝나지 못한 수를 지운다(붙여 넣은 0.9.0으로 돌아가지 않게)', async () => {
+    const lib = { ...versioned, version: '0.9.58 (2026-12-10)', handedOver: true, baseVersion: '0.9.0 (2026-11-16)' };
+    const STATE = '/docs/calendarfif-update.json';
+    const files = (v: string) => ({
+      [CACHE]: JSON.stringify({ draws: [{ at: 1, v, src: 'server', over: 0, next: 2 }] }),
+      [STATE]: JSON.stringify({ version: lib.version, checkedAt: 0, triedAt: 0, unfinished: { '|': 2, 'small|': 1 }, skipUntil: {}, note: '', libNote: '' }),
+    });
+    const host = makeNative({ keychain: loggedIn, files: files(lib.version) });
+    await run(host, lib, now);
+    expect(JSON.parse(host.state.files.get(STATE)!).unfinished).toEqual({ 'small|': 1 }); // 이 위젯의 것만
+    const fresh = makeNative({ keychain: loggedIn, files: files('0.9.57 (2026-12-10)') });
+    await run(fresh, lib, now);
+    expect(JSON.parse(fresh.state.files.get(STATE)!).unfinished).toEqual({ '|': 2, 'small|': 1 });
+  });
+
   it('넘겨받은 실행이 오류를 내면 오류 위젯을 두지 않고 던진다(붙여 넣은 스크립트가 자기 것으로 그린다)', async () => {
     const host = makeNative({ keychain: loggedIn });
     host.Keychain.get = () => { throw new Error('깨짐'); };

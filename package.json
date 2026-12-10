@@ -1,7 +1,7 @@
 {
   "name": "calendarfif",
   "private": true,
-  "version": "0.9.57",
+  "version": "0.9.58",
   "type": "module",
   "main": "build/desktop/main.cjs",
   "scripts": {

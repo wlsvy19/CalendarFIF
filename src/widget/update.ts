@@ -146,6 +146,20 @@ function setKeyed(host: Host, field: 'unfinished' | 'skipUntil', key: string, va
   patchState(host, { [field]: map });
 }
 
+/**
+ * 받아 둔 코드(넘겨받은 실행)가 부른다: 이 위젯의 "잇달아 끝나지 못한 수"를 0으로 둔다.
+ * 붙여 넣은 0.9.0은 이 수가 셋이 되면 한 번 자기 것으로 그리는데, 0.9.0은 inapp을 몰라서 그 위젯을 누르면 Safari로 간다
+ * (Safari의 로그인은 위젯과 따로라 로그인 화면이 나온다. 2026-12-10 사용자). 받아 둔 코드가 이 버전으로 그린 적이 있으면
+ * 끝나지 못한 것은 아이폰이 늦은 읽기를 끊은 것이지 코드가 깨진 것이 아니므로, 받아 둔 코드는 시작할 때 이것을 부른다(main.ts).
+ */
+export function forgiveUnfinished(host: Host): void {
+  try {
+    if ((readUpdateState(host).unfinished[widgetKey(host)] ?? 0) > 0) setKeyed(host, 'unfinished', widgetKey(host), 0);
+  } catch {
+    // 못 하면 전처럼 센다.
+  }
+}
+
 async function getText(host: Host, url: string, seconds: number): Promise<string> {
   const req = new host.Request(url);
   req.method = 'GET';
