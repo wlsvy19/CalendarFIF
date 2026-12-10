@@ -11,6 +11,29 @@
 /** src/widget/main.ts의 LOGIN_HASH와 같아야 한다. */
 export const LOGIN_HASH = 'wl';
 
+/**
+ * 토큰이 정말 죽었다는 Auth 오류(이때만 로그아웃해 로그인 화면을 보인다). SDK가 사용자를 지우는 둘(user-token-expired, user-disabled)에
+ * 갱신 토큰 자체가 틀린 것들을 더했다. 그 밖(too-many-requests, internal-error, 네트워크 등)은 잠깐의 일이라 로그인을 그대로 둔다.
+ * 0.9.56은 네트워크 오류만 빼고 모두 로그아웃시켰다. 2026-12-10 사용자: "위젯 눌러서 들어가면 종종 로그인 하라고 뜨던데 … 하루에 한번정도".
+ */
+const DEAD_CODES = new Set(['auth/user-token-expired', 'auth/user-disabled', 'auth/invalid-user-token', 'auth/invalid-refresh-token', 'auth/user-not-found']);
+export function loginIsDead(code: unknown): boolean {
+  return typeof code === 'string' && DEAD_CODES.has(code);
+}
+
+/** 위젯에서 연 화면의 로그인 이어받기가 어떻게 됐는지(로그인 화면에 까닭을 적는다). sessionStorage의 이 키에 둔다. */
+export const LOGIN_NOTE_KEY = 'calfif.widgetLogin';
+export type LoginNote = 'none' | 'adopted' | 'unsaved' | `dead:${string}`;
+
+/** 위젯에서 연 화면에 로그인 화면이 나올 때 그 밑에 적을 까닭. 위젯에서 연 화면이 아니면(note가 null) 빈 글. */
+export function loginNoteText(note: string | null): string {
+  if (note === null || note === '') return '';
+  if (note === 'none') return '위젯이 로그인을 넘기지 않았습니다. 위젯이 로그아웃 상태인지 Scriptable의 메뉴에서 보세요.';
+  if (note === 'unsaved') return '이 화면이 넘겨받은 로그인을 저장하지 못했습니다.';
+  if (note.startsWith('dead:')) return `위젯의 로그인이 거절됐습니다(${note.slice(5)}). 위젯도 다시 로그인해야 합니다.`;
+  return '넘겨받은 로그인이 사라졌습니다.';
+}
+
 type Place = { search: string; hash: string; pathname: string };
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -46,12 +69,30 @@ export function takeLogin(hash: string): { uid: string; refreshToken: string; re
  * 위젯에서 연 화면이고 주소에 로그인이 붙어 왔으면 Auth의 저장 자리에 적고 주소에서 지운다. 적었으면 true.
  * 같은 계정이 이미 적혀 있으면 갱신 토큰만 바꾼다(받아 둔 토큰은 그대로 쓰게).
  */
-export function adoptWidgetLogin(place: Place, store: Store, apiKey: string | undefined, replaceUrl: (url: string) => void): boolean {
+export function adoptWidgetLogin(
+  place: Place,
+  store: Store,
+  apiKey: string | undefined,
+  replaceUrl: (url: string) => void,
+  note: (n: LoginNote) => void = () => {},
+): boolean {
   if (!/(?:^\?|&)via=widget(?:&|$)/.test(place.search)) return false;
   const got = takeLogin(place.hash);
-  if (!got) return false;
+  if (!got) {
+    note('none');
+    return false;
+  }
   replaceUrl(`${place.pathname}${place.search}${got.rest}`);
-  if (!apiKey || got.uid === '') return false;
+  if (!apiKey || got.uid === '') {
+    note('none');
+    return false;
+  }
+  const ok = writeLogin(store, apiKey, got);
+  note(ok ? 'adopted' : 'unsaved');
+  return ok;
+}
+
+function writeLogin(store: Store, apiKey: string, got: { uid: string; refreshToken: string }): boolean {
   const key = `firebase:authUser:${apiKey}:[DEFAULT]`;
   try {
     type Saved = { uid?: unknown; stsTokenManager?: Record<string, unknown> };

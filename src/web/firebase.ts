@@ -17,7 +17,12 @@ export function senderIdFromAppId(appId: string | undefined): string | undefined
 // app은 사용자 추가가 두 번째 앱 인스턴스를 같은 설정(app.options)으로 만들 때 쓴다.
 export type FirebaseHandles = { app: FirebaseApp; auth: Auth; db: Firestore };
 
-export function initFirebase(env: Record<string, string | undefined>): FirebaseHandles {
+/**
+ * widget: 위젯에서 연 화면(Scriptable 안). 로그인 저장 자리를 localStorage부터 본다. 위젯이 넘긴 로그인은 localStorage에 적히는데
+ * (widgetLogin.ts), 기본 순서(IndexedDB부터)면 IndexedDB에 남은 옛 사용자가 있을 때 그것이 먼저 잡혀 넘긴 로그인이 쓰이지 않는다.
+ * 위젯이 늘 쓰는 살아 있는 토큰을 먼저 쓰게 한다.
+ */
+export function initFirebase(env: Record<string, string | undefined>, opts: { widget?: boolean } = {}): FirebaseHandles {
   const app = initializeApp({
     apiKey: env.VITE_FIREBASE_API_KEY,
     authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -35,7 +40,9 @@ export function initFirebase(env: Record<string, string | undefined>): FirebaseH
   const auth =
     env.VITE_DESKTOP === '1'
       ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] })
-      : getAuth(app);
+      : opts.widget
+        ? initializeAuth(app, { persistence: [browserLocalPersistence, indexedDBLocalPersistence] })
+        : getAuth(app);
   if (env.VITE_USE_EMULATOR === '1') {
     connectFirestoreEmulator(db, '127.0.0.1', 8085);
     connectAuthEmulator(auth, 'http://127.0.0.1:9095', { disableWarnings: true });

@@ -59,22 +59,48 @@ import { FirestoreMonthStore } from '../sync/firestoreStore';
 import { Outbox } from '../sync/outbox';
 import { PENDING_GLOBAL, pendingTeller, widgetHold } from './widgetBridge';
 import { silenceSdkLogs } from './widgetLog';
-import { adoptWidgetLogin } from './widgetLogin';
+import { adoptWidgetLogin, loginIsDead, loginNoteText, LOGIN_NOTE_KEY, type LoginNote } from './widgetLogin';
 import { announceWidgetPage, recalledMonth, rememberMonth } from './widgetPages';
 import { seededSource, type LoadTimes } from './monthSeed';
 import { SyncEngine } from '../sync/engine';
 
 // 위젯에서 연 화면이면 위젯이 넘긴 로그인을 Auth가 시작하기 전에 적어 둔다(widgetLogin.ts).
+// 어떻게 됐는지는 sessionStorage에 적어 두고, 그래도 로그인 화면이 나오면 그 밑에 까닭을 적는다(loginNoteText).
+const noteLogin = (n: LoginNote): void => {
+  try {
+    sessionStorage.setItem(LOGIN_NOTE_KEY, n);
+  } catch {
+    // 못 적으면 까닭이 나오지 않는다.
+  }
+};
+const readLoginNote = (): string | null => {
+  try {
+    return sessionStorage.getItem(LOGIN_NOTE_KEY);
+  } catch {
+    return null;
+  }
+};
 const adoptedLogin =
   import.meta.env.VITE_DESKTOP !== '1' &&
-  adoptWidgetLogin(location, localStorage, import.meta.env.VITE_FIREBASE_API_KEY, (url) => history.replaceState(history.state, '', url));
-const { app, auth, db } = initFirebase(import.meta.env);
+  adoptWidgetLogin(location, localStorage, import.meta.env.VITE_FIREBASE_API_KEY, (url) => history.replaceState(history.state, '', url), noteLogin);
+// 위젯에서 연 화면(처음 열 때는 주소의 via=widget, 그 뒤 다시 읽으면 아래에서 적는 sessionStorage)은 localStorage의 로그인부터 본다(firebase.ts).
+const openedByWidget = (() => {
+  try {
+    return /(?:^\?|&)via=widget(?:&|$)/.test(location.search) || sessionStorage.getItem('calfif.via') === 'widget';
+  } catch {
+    return false;
+  }
+})();
+const { app, auth, db } = initFirebase(import.meta.env, { widget: import.meta.env.VITE_DESKTOP !== '1' && openedByWidget });
 // 넘겨받은 갱신 토큰이 죽었으면(비밀번호를 바꾼 뒤 등) Auth는 사용자를 지우지 않아 빈 달력이 남는다. 그때는 로그아웃해 로그인 화면을 보인다.
+// 토큰이 정말 죽었다는 오류일 때만 그런다(loginIsDead). 잠깐의 오류로 로그아웃시키면 위젯을 누를 때 로그인 화면이 종종 나온다.
 if (adoptedLogin) {
   void auth.authStateReady().then(() =>
     auth.currentUser?.getIdToken().catch((e: unknown) => {
       const code = (e as { code?: unknown } | null)?.code;
-      if (code !== 'auth/network-request-failed') void signOut(auth);
+      if (!loginIsDead(code)) return;
+      noteLogin(`dead:${String(code)}`);
+      void signOut(auth);
     }),
   );
 }
@@ -906,6 +932,7 @@ createApp({
   },
   signOut: () => signOut(auth),
   resetPassword: (email) => sendReset(auth, email),
+  loginNote: () => (openedByWidget ? loginNoteText(readLoginNote()) : ''),
   mountMain,
 });
 

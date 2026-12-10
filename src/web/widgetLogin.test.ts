@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adoptWidgetLogin, takeLogin } from './widgetLogin';
+import { adoptWidgetLogin, loginIsDead, loginNoteText, takeLogin } from './widgetLogin';
 
 const KEY = 'firebase:authUser:key-test:[DEFAULT]';
 const memStore = (init: Record<string, string> = {}) => {
@@ -51,5 +51,34 @@ describe('adoptWidgetLogin', () => {
     const store = memStore({ [KEY]: before });
     adoptWidgetLogin(place, store, 'key-test', () => {});
     expect(store.m.get(KEY)).toBe(before);
+  });
+
+  it('어떻게 됐는지 알린다: 넘겨받음, 넘겨받지 못함, 저장 못 함', () => {
+    const notes: string[] = [];
+    adoptWidgetLogin(place, memStore(), 'key-test', () => {}, (n) => notes.push(n));
+    adoptWidgetLogin({ ...place, hash: '' }, memStore(), 'key-test', () => {}, (n) => notes.push(n));
+    const broken = { getItem: () => null, setItem: () => { throw new Error('full'); } };
+    adoptWidgetLogin(place, broken, 'key-test', () => {}, (n) => notes.push(n));
+    adoptWidgetLogin({ ...place, search: '?t=1' }, memStore(), 'key-test', () => {}, (n) => notes.push(n));
+    expect(notes).toEqual(['adopted', 'none', 'unsaved']);
+  });
+});
+
+describe('loginIsDead', () => {
+  it('토큰이 정말 죽은 오류만 로그아웃시킨다', () => {
+    for (const code of ['auth/user-token-expired', 'auth/user-disabled', 'auth/invalid-user-token', 'auth/invalid-refresh-token', 'auth/user-not-found']) expect(loginIsDead(code)).toBe(true);
+    for (const code of ['auth/network-request-failed', 'auth/too-many-requests', 'auth/internal-error', 'auth/quota-exceeded', undefined, null, 3]) expect(loginIsDead(code)).toBe(false);
+  });
+});
+
+describe('loginNoteText', () => {
+  it('위젯에서 연 화면이 아니면 아무것도 적지 않는다', () => {
+    expect(loginNoteText(null)).toBe('');
+    expect(loginNoteText('')).toBe('');
+  });
+  it('까닭을 적는다', () => {
+    expect(loginNoteText('none')).toContain('넘기지 않았습니다');
+    expect(loginNoteText('dead:auth/user-token-expired')).toContain('auth/user-token-expired');
+    expect(loginNoteText('adopted')).toContain('사라졌습니다');
   });
 });

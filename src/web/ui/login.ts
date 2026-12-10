@@ -16,7 +16,7 @@ export function loginErrorMessage(code: string): string {
 
 export function mountLogin(
   root: HTMLElement,
-  props: { signIn(email: string, password: string): Promise<void>; resetPassword?(email: string): Promise<void> },
+  props: { signIn(email: string, password: string): Promise<void>; resetPassword?(email: string): Promise<void>; note?: string },
 ): { destroy(): void } {
   const wrap = document.createElement('div');
   wrap.className = 'login';
@@ -28,7 +28,14 @@ export function mountLogin(
       <p class="login-error" role="alert"></p>
       <button type="submit" class="primary">로그인</button>
       ${props.resetPassword ? '<button type="button" class="textbtn login-forgot">비밀번호를 잊었습니다</button>' : ''}
+      <p class="login-note" hidden></p>
     </form>`;
+  // 위젯에서 연 화면이 로그인을 이어받지 못했으면 그 까닭(글로 넣는다).
+  const noteEl = wrap.querySelector<HTMLElement>('.login-note')!;
+  if (props.note) {
+    noteEl.textContent = props.note;
+    noteEl.hidden = false;
+  }
   const form = wrap.querySelector('form')!;
   const email = wrap.querySelector<HTMLInputElement>('input[type="email"]')!;
   const password = wrap.querySelector<HTMLInputElement>('input[type="password"]')!;

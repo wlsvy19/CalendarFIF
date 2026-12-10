@@ -391,6 +391,7 @@ body {
   font-size: 16px; /* 16px 미만이면 아이폰이 입력 때 화면을 확대한다 */
 }
 .login-error { margin: 0; min-height: 1.5em; color: var(--sun); font-size: 13px; }
+.login-note { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
 button.primary {
   min-height: 46px;
   border: 0;
