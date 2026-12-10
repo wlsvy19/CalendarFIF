@@ -59,8 +59,10 @@ function makeEnv(host: Host, family: Family, now: Date): Env {
   const pictureTheme = (): Theme => force ?? (systemIsDark(host) ? 'dark' : 'light');
   // 음력은 적는 것이 기본이고, 매개변수에 nolunar(또는 음력끔)가 있으면 적지 않는다.
   const lunar = !(words.includes('nolunar') || words.includes('음력끔'));
-  // 위젯을 누르면 Safari에서 달력이 열리는 것이 기본이고, 매개변수에 inapp(또는 앱안)이 있으면 Scriptable 안에서 연다.
-  const inapp = words.includes('inapp') || words.includes('앱안');
+  // 위젯을 누르면 Scriptable 안에서 달력을 여는 것이 기본이다(0.9.59부터. 위젯의 로그인을 넘겨받아 로그인을 묻지 않는다).
+  // 매개변수에 safari(또는 사파리)가 있으면 Safari에서 연다(Safari의 로그인은 위젯과 따로다). inapp(앱안)은 예전처럼 적어도 된다.
+  // 2026-12-10 사용자: Parameter가 비어 Safari로 열려 로그인을 묻던 위젯에 inapp을 넣고 "근데 이거 번거로워."
+  const inapp = !(words.includes('safari') || words.includes('사파리'));
   return { family, image, lunar, inapp, each: eachSave(words), force, pictureTheme, size: widgetSize(host.Device.screenSize(), family), today: localDate(now) };
 }
 
@@ -70,8 +72,8 @@ function monthView(env: Env, month: MonthData, offline: boolean): View {
 }
 
 /**
- * 위젯을 눌렀을 때 열 주소. 기본은 웹앱의 주소다(Scriptable을 거쳐 Safari에서 열린다).
- * 매개변수 inapp이면 이 스크립트를 다시 돌리는 주소를 준다. 그러면 Scriptable 안에서 달력을 연다(openCalendarInApp).
+ * 위젯을 눌렀을 때 열 주소. 기본은 이 스크립트를 다시 돌리는 주소다. 그러면 Scriptable 안에서 달력을 연다(openCalendarInApp).
+ * 매개변수 safari면 웹앱의 주소다(Scriptable을 거쳐 Safari에서 열린다).
  * 스크립트의 이름을 모르면 웹앱의 주소로 둔다. 오류 위젯도 이 주소를 쓴다(0.9.58부터. 글자만 있는 마지막 수단의 오류 위젯만 웹앱의 주소다).
  */
 function tapUrl(host: Host, env: Env, cfg: Config): string {

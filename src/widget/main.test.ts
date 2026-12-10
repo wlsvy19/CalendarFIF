@@ -46,7 +46,7 @@ describe('위젯으로 실행', () => {
     expect(host.state.requests).toEqual([]);
     expect(host.state.setWidgets).toHaveLength(1);
     expect(drawnTexts(host)).toContain('로그인이 필요합니다');
-    expect(lastWidget(host).props.url).toBe('https://example.test/');
+    expect(lastWidget(host).props.url).toBe('scriptable:///run/CalendarFIF?open=calendar'); // 누르면 Scriptable 안의 달력(기본, 0.9.59)
   });
 
   it('토큰이 있으면 갱신하고, 읽고, 보관하고, 위젯을 둔다', async () => {
@@ -393,7 +393,7 @@ describe('마지막 수단', () => {
     expect(host.state.setWidgets).toHaveLength(1);
     expect(host.state.contexts).toEqual([]);
     expect(textsOf(lastWidget(host))).toEqual(['오류', '그리기 시험 오류']);
-    expect(widgetRecord(host.state.setWidgets[0]).props.url).toBe('https://example.test/');
+    expect(widgetRecord(host.state.setWidgets[0]).props.url).toBe('scriptable:///run/CalendarFIF?open=calendar'); // 누르면 Scriptable 안의 달력(기본, 0.9.59)
   });
 
   it('앱에서도 기본 부품으로 오류 내용을 보여 준다', async () => {
@@ -463,7 +463,7 @@ describe('기본 부품 위젯(기본)', () => {
     expect(host.state.setWidgets).toHaveLength(1);
     const rec = lastWidget(host);
     expect(rec.props.backgroundImage).toBeNull();
-    expect(rec.props.url).toBe('https://example.test/');
+    expect(rec.props.url).toBe('scriptable:///run/CalendarFIF?open=calendar'); // 누르면 Scriptable 안의 달력(기본, 0.9.59)
     expect(kinds(rec.children)).toEqual(expect.arrayContaining(['stack', 'text', 'spacer']));
     expect(nativeTexts(host)).toEqual(expect.arrayContaining(['2026년 11월', '리뷰']));
     expect(nativeTexts(host)).not.toContain('오프라인');
@@ -647,7 +647,7 @@ describe('기본 부품 그리기가 깨지면(오류 내용은 끝까지 보인
     await expect(run(host, cfg, now)).resolves.toBeUndefined();
     expect(host.state.setWidgets).toHaveLength(1);
     expect(lastWidget(host).props.backgroundImage).not.toBeNull();
-    expect(lastWidget(host).props.url).toBe('https://example.test/');
+    expect(lastWidget(host).props.url).toBe('scriptable:///run/CalendarFIF?open=calendar'); // 누르면 Scriptable 안의 달력(기본, 0.9.59)
     expect(drawnTexts(host)).toEqual(['오류', '글자 시험 오류']);
   });
 
@@ -1287,11 +1287,13 @@ describe('위젯을 눌렀을 때 여는 곳(매개변수 inapp)', () => {
     delete (globalThis as Record<string, unknown>).WebView;
   });
 
-  it('기본은 웹앱의 주소이고, inapp(또는 앱안)이면 이 스크립트를 다시 돌리는 주소다', async () => {
-    const plain = makeNative({ keychain: loggedIn });
-    await run(plain, cfg, now);
-    expect(lastWidget(plain).props.url).toBe('https://example.test/');
-    for (const widgetParameter of ['inapp', 'dark 앱안']) {
+  it('기본은 이 스크립트를 다시 돌리는 주소이고(inapp, 앱안을 적어도 같다), safari(또는 사파리)면 웹앱의 주소다', async () => {
+    for (const widgetParameter of ['safari', 'dark 사파리']) {
+      const safari = makeNative({ keychain: loggedIn, widgetParameter, scriptName: 'CalendarFIF 달력' });
+      await run(safari, cfg, now);
+      expect(lastWidget(safari).props.url).toBe('https://example.test/');
+    }
+    for (const widgetParameter of [undefined, 'dark', 'inapp', 'dark 앱안']) {
       const host = makeNative({ keychain: loggedIn, widgetParameter, scriptName: 'CalendarFIF 달력' });
       await run(host, cfg, now);
       expect(lastWidget(host).props.url).toBe(`scriptable:///run/${encodeURIComponent('CalendarFIF 달력')}?open=calendar`);
