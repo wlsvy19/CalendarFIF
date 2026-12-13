@@ -38,7 +38,10 @@ export function addSecret(value) {
 export function startLog(name) {
   const dir = path.join(sourceRoot, 'build', 'deploy-logs');
   mkdirSync(dir, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  // 이 PC의 시각으로 적는다(UTC로 적으면 한국 시각과 9시간 어긋나 찾기 헷갈린다).
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
   logFile = path.join(dir, `${name}-${stamp}.log`);
   return logFile;
 }
