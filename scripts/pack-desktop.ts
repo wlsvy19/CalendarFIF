@@ -5,7 +5,7 @@ import { packager } from '@electron/packager';
 import { bundleProblem, guardDecision, hasTopLevelKoffiRequire, inUsePaths, staleReleases, swapDir } from './pack-check';
 import { stageManifest } from './pack-manifest';
 
-// 사용법: tsx scripts/pack-desktop.ts [--emu | --install | --clean]
+// 사용법: tsx scripts/pack-desktop.ts [--emu | --install | --clean | --no-install]
 // 기본은 실제 프로젝트용이다. build/pack-out/에 꾸린 뒤 release/CalendarFIF-win32-x64/에 바꿔 넣는다.
 // 버전 폴더(release/0.6.0/ 같은 것)는 만들지 않는다(사용자가 정했다: release 바로 아래에 CalendarFIF-win32-x64 하나만).
 // 자리가 늘 같으므로 Windows 시작 프로그램도 그대로 맞는다.
@@ -15,6 +15,8 @@ import { stageManifest } from './pack-manifest';
 const emu = process.argv.includes('--emu');
 const cleanOnly = process.argv.includes('--clean');
 const installOnly = process.argv.includes('--install');
+// --no-install: build/pack-out에 꾸리기만 하고 바꿔 넣지 않는다(배포 스크립트가 앱을 끈 뒤 --install로 바꿔 넣는다).
+const noInstall = process.argv.includes('--no-install');
 const root = resolve('.');
 const APP_DIR = 'CalendarFIF-win32-x64';
 const STAGED_OUT = 'build/pack-out';
@@ -168,4 +170,4 @@ const made = await packager({
   asar: false,
 });
 console.log(`꾸렸다: ${made.join(', ')}`);
-if (!emu) install();
+if (!emu && !noInstall) install();
