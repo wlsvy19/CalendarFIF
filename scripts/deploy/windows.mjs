@@ -10,7 +10,7 @@
 // 설치 자리는 지금까지 쓰던 release\CalendarFIF-win32-x64 그대로다(시작 프로그램과 설정이 이어진다).
 // 그 자리의 앱이 켜져 있으면 프로세스 번호로 끄고 바꿔 넣은 뒤 다시 켠다(사용자가 2026-11-16에 맡긴 순서).
 // 프로그램 이름으로 끄지 않고, 다른 자리에서 도는 CalendarFIF는 건드리지 않는다.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -63,8 +63,11 @@ async function stopInstalledApp() {
 async function startInstalledApp() {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE; // 빈 값이어도 Electron이 Node로 돌아 창 없이 끝난다.
-  const child = spawn(appExe, [], { cwd: appDir, env, detached: true, stdio: 'ignore' });
-  child.unref();
+  // Start-Process(ShellExecute)로 띄운다. Node의 spawn은 Windows에서 이 스크립트의 출력 핸들을 앱에 물려주어,
+  // 출력을 받아 가는 쪽(자동 설치를 부른 도구, 파이프)이 앱이 꺼질 때까지 끝나지 않았다.
+  const started = spawnSync('powershell', ['-NoProfile', '-Command', 'Start-Process -FilePath $env:CALFIF_EXE -WorkingDirectory $env:CALFIF_DIR'],
+    { env: { ...env, CALFIF_EXE: appExe, CALFIF_DIR: appDir }, stdio: 'ignore', timeout: 60000 });
+  if (started.status !== 0) throw new Error(`새 앱을 켜지 못했습니다(종료 코드 ${started.status}): ${appExe}`);
   // 켜자마자 죽는 앱(설정·모듈 오류, 다른 자리의 CalendarFIF)을 가리려고 몇 초 뒤에 두 번 살아 있는지 본다.
   // GitFIF에서 "배포 뒤 자동 실행 안 됨"이 있었다. 살아 있지 않으면 실패로 알린다.
   for (const waitMs of [8000, 4000]) {

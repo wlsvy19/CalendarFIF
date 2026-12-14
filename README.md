@@ -46,7 +46,7 @@ OS마다 「설치」와 「배포」 두 파일이 있다(SweetChan과 같은 �
 
 | 파일 | 하는 일 |
 |---|---|
-| `scripts\윈도우 설치.cmd` | 도구 확인(Node.js가 없으면 winget으로 설치) → 환경 확인(`node_modules`가 없으면 `npm ci`) → 타입 검사와 단위 시험 → 꾸리기(`pack-desktop.ts --no-install`) → 이 PC의 `release\CalendarFIF-win32-x64`에 설치(그 자리의 앱만 프로세스 번호로 끄고 바꿔 넣는다) → 켜고 8초, 12초 뒤에 살아 있는지 확인. 지금 폴더의 소스를 그대로 꾸린다(브랜치나 커밋하지 않은 변경을 묻지 않는다). Release에는 올리지 않는다. |
+| `scripts\윈도우 설치.cmd` | 도구 확인(Node.js가 없으면 winget으로 설치) → 환경 확인(`node_modules`가 없으면 `npm ci`) → 타입 검사와 단위 시험 → 꾸리기(`pack-desktop.ts --no-install`) → 이 PC의 `release\CalendarFIF-win32-x64`에 설치(그 자리의 앱만 프로세스 번호로 끄고 바꿔 넣는다) → 켜고(Start-Process로 띄워 부른 쪽의 출력 핸들을 물려주지 않는다) 8초, 12초 뒤에 살아 있는지 확인. 지금 폴더의 소스를 그대로 꾸린다(브랜치나 커밋하지 않은 변경을 묻지 않는다). Release에는 올리지 않는다. |
 | `scripts\윈도우 배포.cmd` | 설치와 같은 일을 하되 먼저 `main`이 깨끗한지 보고 `git pull --ff-only`(의존성이 바뀌었으면 `npm ci`)와 GitHub 인증을 확인한다. 설치해 켜진 것을 본 뒤에 비밀 검사와 zip 압축 → Release `v<버전>`에 `CalendarFIF-win32-x64.zip` 올리기 → 배포 저장소의 README와 `SHA256SUMS.txt` 커밋, 공개 주소 확인. |
 | `scripts/맥 설치.command`, `scripts/맥 배포.command` | PC 앱은 Windows 전용이라 맥에서는 환경 확인, 타입 검사, 단위 시험까지만 하고(배포는 최신 소스 받기도) Windows에서 하라고 안내한다. |
 
