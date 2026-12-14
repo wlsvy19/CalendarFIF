@@ -1,4 +1,4 @@
-// 윈도우·맥 배포 스크립트가 함께 쓰는 부분이다. 구조는 레코드펫(scripts/deploy-release.mjs)을 따르고,
+// 윈도우·맥 설치/배포 스크립트(scripts/deploy/windows.mjs, mac.mjs)가 함께 쓰는 부분이다. 구조는 레코드펫(scripts/deploy-release.mjs)을 따르고,
 // 단계 표시와 단계별 시간, 로그 파일, "올리기 전에 이 PC에 설치해 켜지는지 본다"는 순서는 GitFIF를 따른다.
 //
 // 바이너리는 어느 저장소에도 커밋하지 않는다. GitHub의 저장소 파일 한도는 100 MiB인데 꾸린 앱은 그보다 크고,
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 export const RELEASE_REPOSITORY = 'wlsvy19/CalendarFIF-Release';
 export const API = 'https://api.github.com';
 export const UPLOADS = 'https://uploads.github.com';
-export const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const releaseRoot = process.env.CALFIF_RELEASE_DIR
   ? path.resolve(sourceRoot, process.env.CALFIF_RELEASE_DIR)
   : path.join(sourceRoot, '..', 'CalendarFIF-Release');
@@ -107,10 +107,18 @@ export function assertNode() {
   log(`node: ${process.execPath} v${process.versions.node}`);
 }
 
-export function assertDependencies() {
-  for (const at of ['node_modules/electron/package.json', 'node_modules/@electron/packager/package.json', 'node_modules/tsx/package.json'])
-    if (!existsSync(path.join(sourceRoot, at)))
-      throw new Error('node_modules가 없거나 덜 설치됐습니다. 이 프로젝트 폴더에서 npm ci 를 한 번 실행한 뒤 다시 눌러 주세요.');
+const DEPENDENCY_MARKERS = ['node_modules/electron/package.json', 'node_modules/@electron/packager/package.json', 'node_modules/tsx/package.json'];
+const dependenciesMissing = () => DEPENDENCY_MARKERS.some((at) => !existsSync(path.join(sourceRoot, at)));
+
+// node_modules가 없거나 덜 설치됐으면 npm ci 로 채운다(다른 PC에서 받은 뒤 더블클릭 한 번으로 설치되게).
+export async function ensureDependencies() {
+  if (!dependenciesMissing()) {
+    log('node_modules: 있음');
+    return;
+  }
+  log('node_modules가 없거나 덜 설치되어 npm ci 를 합니다(처음 한 번, 몇 분 걸릴 수 있습니다).');
+  await stream('npm ci --no-audit --no-fund');
+  if (dependenciesMissing()) throw new Error('npm ci 뒤에도 필요한 패키지가 없습니다. 위 출력의 오류를 확인해 주세요.');
 }
 
 export function readEnvFile(file) {

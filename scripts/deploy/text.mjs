@@ -1,6 +1,6 @@
 // 공개 배포 저장소(CalendarFIF-Release)의 README와 릴리스 글. 공개되는 글이라 프로젝트 ID, 웹앱 주소,
 // 이메일, 계정 ID를 넣지 않는다.
-import { RELEASE_REPOSITORY } from './deploy-release-common.mjs';
+import { RELEASE_REPOSITORY } from './common.mjs';
 
 const download = `https://github.com/${RELEASE_REPOSITORY}/releases/latest/download/CalendarFIF-win32-x64.zip`;
 
