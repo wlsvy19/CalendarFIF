@@ -46,13 +46,14 @@ OS마다 「설치」와 「배포」 두 파일이 있다(SweetChan과 같은 �
 
 | 파일 | 하는 일 |
 |---|---|
-| `scripts\윈도우 설치.cmd` | 환경 확인(`node_modules`가 없으면 `npm ci`) → 타입 검사와 단위 시험 → 꾸리기(`pack-desktop.ts --no-install`) → 이 PC의 `release\CalendarFIF-win32-x64`에 설치(그 자리의 앱만 프로세스 번호로 끄고 바꿔 넣는다) → 켜고 8초, 12초 뒤에 살아 있는지 확인. 지금 폴더의 소스를 그대로 꾸린다(브랜치나 커밋하지 않은 변경을 묻지 않는다). Release에는 올리지 않는다. |
+| `scripts\윈도우 설치.cmd` | 도구 확인(Node.js가 없으면 winget으로 설치) → 환경 확인(`node_modules`가 없으면 `npm ci`) → 타입 검사와 단위 시험 → 꾸리기(`pack-desktop.ts --no-install`) → 이 PC의 `release\CalendarFIF-win32-x64`에 설치(그 자리의 앱만 프로세스 번호로 끄고 바꿔 넣는다) → 켜고 8초, 12초 뒤에 살아 있는지 확인. 지금 폴더의 소스를 그대로 꾸린다(브랜치나 커밋하지 않은 변경을 묻지 않는다). Release에는 올리지 않는다. |
 | `scripts\윈도우 배포.cmd` | 설치와 같은 일을 하되 먼저 `main`이 깨끗한지 보고 `git pull --ff-only`(의존성이 바뀌었으면 `npm ci`)와 GitHub 인증을 확인한다. 설치해 켜진 것을 본 뒤에 비밀 검사와 zip 압축 → Release `v<버전>`에 `CalendarFIF-win32-x64.zip` 올리기 → 배포 저장소의 README와 `SHA256SUMS.txt` 커밋, 공개 주소 확인. |
 | `scripts/맥 설치.command`, `scripts/맥 배포.command` | PC 앱은 Windows 전용이라 맥에서는 환경 확인, 타입 검사, 단위 시험까지만 하고(배포는 최신 소스 받기도) Windows에서 하라고 안내한다. |
 
 - 한 단계라도 실패하면 그 자리에서 멈추고 뒤의 단계는 하지 않는다. 그래서 검사에 실패하거나 켜지지 않는 앱은 설치된 것으로 알리지 않고 올라가지도 않는다. 새 앱이 켜진 뒤 꺼지면 실패로 알린다.
 - CalendarFIF는 한 번에 하나만 뜬다. 다른 폴더의 CalendarFIF가 켜져 있으면 새로 설치한 앱이 켜지지 않으므로 처음 단계에서 그 경로를 알리고 멈춘다(그 앱은 끄지 않는다).
-- 준비: Node.js 24와 `.env.local`. `.env.local`은 git에 없으므로 다른 PC에서는 원래 PC에서 복사해 둔다. 없거나 Firebase 값이 비었으면 안내하고 멈춘다.
+- 도구는 스크립트가 먼저 검사하고 없거나 버전이 낮을 때만 설치한다(이미 맞는 것은 건드리지 않는다). Windows는 `scripts/deploy/ensure-tools.ps1`이 Node.js(`.nvmrc`의 주 버전 이상, `package.json`의 `engines`와 같다)와 배포에서는 git을 지금 PATH → 시스템 PATH 다시 읽기 → `winget install --no-upgrade`(Node는 `OpenJS.NodeJS.<버전>`, git은 `Git.Git`) 차례로 찾고, 설치하면 같은 실행 안에서 PATH를 다시 읽어 이어 간다. macOS는 `scripts/deploy/ensure-tools.sh`가 nvm·Homebrew 자리를 찾고 없으면 Homebrew로 `node@<버전>`(배포에서는 git도)을 설치한다. 관리자 권한이 필요하거나 회사 보안 프로그램에 막히거나 winget·Homebrew가 없으면 무엇을 어떻게 설치하면 되는지 한글로 알리고 멈춘다. npm 의존성은 `node_modules`가 없거나 덜 설치됐으면 `npm ci`로 채운다.
+- 준비: `.env.local`. git에 없으므로 다른 PC에서는 원래 PC에서 복사해 둔다. 없거나 Firebase 값이 비었으면 안내하고 멈춘다.
 - 토큰(배포만)은 `GH_TOKEN`, `GITHUB_TOKEN`, git 자격 증명, `gh auth token` 차례로 찾고 출력하지 않는다.
 - 비밀: `.env.local`의 `VITE_` 값(Firebase 웹 설정, 공휴일 자료 주소)은 이미 공개된 웹앱에도 실리는 값이라 앱에 들어간다. `VITE_`가 아닌 값(`OWNER_UID`)과 토큰, `.env` 파일이 꾸린 앱에 있으면 올리기 전에 멈춘다.
 - 배포 저장소는 소스 옆 `..\CalendarFIF-Release`에 받는다(`CALFIF_RELEASE_DIR`로 바꿀 수 있다). 로그는 `build\deploy-logs\`에 남는다. 같은 버전으로 다시 돌리면 그 Release의 zip만 바꾼다. 새 Release를 만들려면 `package.json`의 버전을 올린다.

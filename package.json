@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.9.59",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "main": "build/desktop/main.cjs",
   "scripts": {
     "dev": "vite",

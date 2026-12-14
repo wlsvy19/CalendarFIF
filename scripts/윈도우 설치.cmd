@@ -4,7 +4,7 @@ setlocal
 rem Keep this file ASCII only: cmd.exe mis-parses non-ASCII bytes under chcp 65001.
 rem CalendarFIF for Windows, install only: checks, build the PC app, install it on this PC
 rem (release\CalendarFIF-win32-x64), start it and confirm it is still running. Nothing is published.
-rem The work is done by scripts\deploy\windows.mjs; this file only finds node and keeps the window open.
+rem The work is done by scripts\deploy\windows.mjs; this file only starts it and keeps the window open.
 rem Stops at the first failed step. The full log is written to build\deploy-logs.
 chcp 65001 > nul
 cd /d "%~dp0.." || exit /b 1
@@ -15,14 +15,9 @@ echo.
 echo If CalendarFIF is running from release\CalendarFIF-win32-x64 it is closed and restarted.
 echo.
 
-where node > nul 2>&1
-if errorlevel 1 (
-  echo Node.js was not found. Install Node.js 24, then run this file again.
-  set EXIT_CODE=1
-  goto finish
-)
-
-node "scripts\deploy\windows.mjs"
+rem Node.js (the version in .nvmrc) and, for publishing, git are checked first and installed with winget only when
+rem missing or too old. scripts\deploy\ensure-tools.ps1 then runs scripts\deploy\windows.mjs with the refreshed PATH.
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\deploy\ensure-tools.ps1"
 set EXIT_CODE=%ERRORLEVEL%
 
 :finish
