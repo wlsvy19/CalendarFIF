@@ -1,5 +1,5 @@
-# CalendarFIF macOS 설치·배포가 함께 쓰는 도구 준비. "맥 설치.command"와 "맥 배포.command"가 source 한다.
-# 쓰는 법: ensure_tools [publish]  → 준비되면 0, 아니면 안내를 출력하고 1.
+# CalendarFIF macOS build-install과 deploy가 함께 쓰는 도구 준비. Mac-build-install.command와 Mac-deploy.command가 source 한다.
+# 쓰는 법: ensure_tools [deploy]  → 준비되면 0, 아니면 안내를 출력하고 1.
 #
 # 도구마다 먼저 검사하고, 없거나 버전이 낮을 때만 설치한다. 이미 맞는 것은 건드리지 않는다.
 #   Node.js: .nvmrc의 주 버전 이상이어야 한다. nvm·Homebrew의 흔한 자리를 먼저 찾고, 없으면 Homebrew로 node@<버전>을 설치해
@@ -78,7 +78,7 @@ ensure_tools() {
   fi
   echo "  node: $(command -v node) $(node -v)"
 
-  if [ "${1:-}" = "publish" ] && ! command -v git >/dev/null 2>&1; then
+  if [ "${1:-}" = "deploy" ] && ! command -v git >/dev/null 2>&1; then
     if ! calfif_find_brew; then
       echo "git을 찾지 못했습니다."
       calfif_brew_guide "터미널에서 xcode-select --install 을 입력해 개발자 도구(git 포함)를 설치한 뒤 다시 더블클릭합니다."
@@ -87,6 +87,6 @@ ensure_tools() {
     echo "git이 없어 Homebrew로 설치합니다."
     brew install git || { echo "Homebrew로 git을 설치하지 못했습니다. xcode-select --install 로 설치해 주세요."; return 1; }
   fi
-  [ "${1:-}" = "publish" ] && echo "  git: $(command -v git)"
+  [ "${1:-}" = "deploy" ] && echo "  git: $(command -v git)"
   return 0
 }

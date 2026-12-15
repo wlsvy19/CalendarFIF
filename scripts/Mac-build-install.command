@@ -1,12 +1,12 @@
 #!/bin/zsh -l
 # Finder에서 더블클릭하면 터미널 창이 열리고 이 파일이 실행된다. 확장자 .command가 그 역할을 한다.
 # 실행 권한이 없으면 Finder가 열지 못하므로 Git에도 실행 권한을 함께 둔다.
-# CalendarFIF 맥 설치. PC 앱은 Windows 전용이라 맥에서는 환경 확인, 타입 검사, 단위 시험까지만 하고
+# CalendarFIF 맥 build-install (Mac-build-install.command). PC 앱은 Windows 전용이라 맥에서는 환경 확인, 타입 검사, 단위 시험까지만 하고
 # 윈도우에서 설치하라고 안내한다(scripts/deploy/mac.mjs). 단계가 실패하면 그 자리에서 멈춘다.
 set -u
 cd -- "$(dirname -- "$0")/.." || exit 1
 
-echo "CalendarFIF macOS 설치"
+echo "CalendarFIF macOS build-install"
 echo "소스: $PWD"
 echo
 echo "PC 앱은 Windows 전용입니다. 이 맥에서는 검사까지만 하고 설치는 하지 않습니다."

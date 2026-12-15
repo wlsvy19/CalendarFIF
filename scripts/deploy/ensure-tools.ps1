@@ -1,7 +1,7 @@
-﻿# CalendarFIF Windows 설치·배포가 함께 쓰는 도구 준비. "윈도우 설치.cmd"와 "윈도우 배포.cmd"가 부른다.
+﻿# CalendarFIF Windows build-install과 deploy가 함께 쓰는 도구 준비. Windows-build-install.cmd와 Windows-deploy.cmd가 부른다.
 #
 #   powershell -File scripts\deploy\ensure-tools.ps1            Node를 준비한 뒤 node scripts\deploy\windows.mjs
-#   powershell -File scripts\deploy\ensure-tools.ps1 -Publish   Node와 git을 준비한 뒤 node scripts\deploy\windows.mjs --publish
+#   powershell -File scripts\deploy\ensure-tools.ps1 -Deploy    Node와 git을 준비한 뒤 node scripts\deploy\windows.mjs --deploy
 #
 # 도구마다 먼저 검사하고, 없거나 버전이 낮을 때만 설치한다. 이미 맞는 것은 건드리지 않는다.
 #   1. 지금 PATH에서 찾는다.  2. 레지스트리의 PATH를 다시 읽어 찾는다(방금 설치했는데 창을 다시 열지 않은 경우).
@@ -9,7 +9,7 @@
 # 관리자 권한이나 회사 보안 프로그램에 막혀 설치하지 못하면 무엇을 어떻게 설치하면 되는지 알리고 멈춘다.
 # 필요한 Node 버전은 저장소의 .nvmrc(package.json의 engines와 같다)에서 읽는다. npm 의존성(npm ci)은 windows.mjs가 맡는다.
 # 이 파일은 PowerShell 5.1이 한글을 읽도록 BOM이 붙은 UTF-8로 둔다.
-param([switch]$Publish)
+param([switch]$Deploy)
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -75,7 +75,7 @@ Initialize-Tool "Node.js $needNode" { (Get-NodeMajor) -ge $needNode } "OpenJS.No
 $nodeExe = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
 Write-Host "  node: $nodeExe v$(& $nodeExe -p 'process.versions.node')"
 
-if ($Publish) {
+if ($Deploy) {
   Initialize-Tool 'Git' { Test-Git } 'Git.Git' (
     "  방법 1: 관리자 권한 PowerShell에서 winget install --id Git.Git --exact --source winget 을 입력한 뒤 다시 더블클릭합니다.`n" +
     "  방법 2: https://git-scm.com/download/win 에서 받아 설치한 뒤 다시 더블클릭합니다.")
@@ -83,6 +83,6 @@ if ($Publish) {
 }
 
 $nodeArgs = @('scripts\deploy\windows.mjs')
-if ($Publish) { $nodeArgs += '--publish' }
+if ($Deploy) { $nodeArgs += '--deploy' }
 & $nodeExe @nodeArgs
 exit $LASTEXITCODE

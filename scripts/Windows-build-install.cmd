@@ -2,21 +2,24 @@
 setlocal
 
 rem Keep this file ASCII only: cmd.exe mis-parses non-ASCII bytes under chcp 65001.
-rem CalendarFIF for Windows, install only: checks, build the PC app, install it on this PC
-rem (release\CalendarFIF-win32-x64), start it and confirm it is still running. Nothing is published.
+rem CalendarFIF for Windows, build-install: type check and unit tests, build the PC app from the current source,
+rem remove the installed app in release\CalendarFIF-win32-x64 and install the new build there, then start it and
+rem confirm it is still running. Nothing is uploaded to GitHub.
 rem The work is done by scripts\deploy\windows.mjs; this file only starts it and keeps the window open.
 rem Stops at the first failed step. The full log is written to build\deploy-logs.
+rem The running app is closed only after the checks and the build passed. If the swap fails, the app left in
+rem place is started again.
 chcp 65001 > nul
 cd /d "%~dp0.." || exit /b 1
 
-echo CalendarFIF Windows install (this PC only, no release upload)
+echo CalendarFIF Windows build-install (this PC only, no release upload)
 echo Source: %CD%
 echo.
-echo If CalendarFIF is running from release\CalendarFIF-win32-x64 it is closed and restarted.
+echo If CalendarFIF is running from release\CalendarFIF-win32-x64 it is closed and restarted after the build.
 echo.
 
-rem Node.js (the version in .nvmrc) and, for publishing, git are checked first and installed with winget only when
-rem missing or too old. scripts\deploy\ensure-tools.ps1 then runs scripts\deploy\windows.mjs with the refreshed PATH.
+rem Node.js (the version in .nvmrc) is checked first and installed with winget only when missing or too old.
+rem scripts\deploy\ensure-tools.ps1 (shared with Windows-deploy.cmd) then runs scripts\deploy\windows.mjs.
 powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\deploy\ensure-tools.ps1"
 set EXIT_CODE=%ERRORLEVEL%
 

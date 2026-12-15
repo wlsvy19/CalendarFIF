@@ -42,22 +42,24 @@ Windows PC와 아이폰에서 날짜별 메모와 날짜 배경색을 양방향�
 
 ## PC 앱 설치와 배포 (더블클릭)
 
-OS마다 「설치」와 「배포」 두 파일이 있다(SweetChan과 같은 형식). 설치는 이 PC에만 깔고, 배포는 설치한 뒤 공개 배포 저장소 [CalendarFIF-Release](https://github.com/wlsvy19/CalendarFIF-Release)의 Release에 올린다. PC에 새 버전을 깔기만 할 때는 설치를 쓴다(GitHub 단계가 없어 빠르다).
+OS마다 `build-install`과 `deploy` 두 파일이 있다. GitFIFㆍrecordpetㆍCalendarFIFㆍSweetChan 네 저장소가 같은 이름과 같은 기능을 쓴다(2026-12-15). build-install은 이 PC에만 깔고, deploy는 공개 배포 저장소 [CalendarFIF-Release](https://github.com/wlsvy19/CalendarFIF-Release)의 Release에 올리기만 한다. 둘은 서로의 일을 하지 않는다. 새 버전을 올리고 이 PC에도 깔려면 둘 다 돌린다.
 
 | 파일 | 하는 일 |
 |---|---|
-| `scripts\윈도우 설치.cmd` | 도구 확인(Node.js가 없으면 winget으로 설치) → 환경 확인(`node_modules`가 없으면 `npm ci`) → 타입 검사와 단위 시험 → 꾸리기(`pack-desktop.ts --no-install`) → 이 PC의 `release\CalendarFIF-win32-x64`에 설치(그 자리의 앱만 프로세스 번호로 끄고 바꿔 넣는다) → 켜고(Start-Process로 띄워 부른 쪽의 출력 핸들을 물려주지 않는다) 8초, 12초 뒤에 살아 있는지 확인. 지금 폴더의 소스를 그대로 꾸린다(브랜치나 커밋하지 않은 변경을 묻지 않는다). Release에는 올리지 않는다. |
-| `scripts\윈도우 배포.cmd` | 설치와 같은 일을 하되 먼저 `main`이 깨끗한지 보고 `git pull --ff-only`(의존성이 바뀌었으면 `npm ci`)와 GitHub 인증을 확인한다. 설치해 켜진 것을 본 뒤에 비밀 검사와 zip 압축 → Release `v<버전>`에 `CalendarFIF-win32-x64.zip` 올리기 → 배포 저장소의 README와 `SHA256SUMS.txt` 커밋, 공개 주소 확인. |
-| `scripts/맥 설치.command`, `scripts/맥 배포.command` | PC 앱은 Windows 전용이라 맥에서는 환경 확인, 타입 검사, 단위 시험까지만 하고(배포는 최신 소스 받기도) Windows에서 하라고 안내한다. |
+| `scripts\Windows-build-install.cmd` | 도구 확인(Node.js가 없으면 winget으로 설치) → 환경 확인(`node_modules`가 없으면 `npm ci`) → 타입 검사와 단위 시험 → 꾸리기(`pack-desktop.ts --no-install`, `build\pack-out`에만) → 이 PC의 `release\CalendarFIF-win32-x64`를 지우고 새로 꾸린 것으로 바꿔 넣기(그 자리의 앱만 프로세스 번호로 끈다) → 켜고(Start-Process로 띄워 부른 쪽의 출력 핸들을 물려주지 않는다) 8초, 12초 뒤에 살아 있는지 확인. 지금 폴더의 소스를 그대로 꾸린다(브랜치나 커밋하지 않은 변경을 묻지 않는다). Release에는 올리지 않는다. |
+| `scripts\Windows-deploy.cmd` | 도구 확인(Node.js, git) → `main`이 깨끗한지 보고 `git pull --ff-only`(의존성이 바뀌었으면 `npm ci`) → GitHub 인증 확인 → 타입 검사와 단위 시험 → 꾸리기(`build\pack-out`) → 비밀 검사와 zip 압축(`build\pack-out`에서) → Release `v<버전>`에 `CalendarFIF-win32-x64.zip` 올리기 → 배포 저장소의 README와 `SHA256SUMS.txt` 커밋, 공개 주소 확인. 이 PC의 설치본은 지우지도, 바꾸지도, 켜거나 끄지도 않는다. |
+| `scripts/Mac-build-install.command`, `scripts/Mac-deploy.command` | PC 앱은 Windows 전용이라 맥에서는 환경 확인, 타입 검사, 단위 시험까지만 하고(deploy는 최신 소스 받기도) Windows에서 하라고 안내한다. |
 
-- 한 단계라도 실패하면 그 자리에서 멈추고 뒤의 단계는 하지 않는다. 그래서 검사에 실패하거나 켜지지 않는 앱은 설치된 것으로 알리지 않고 올라가지도 않는다. 새 앱이 켜진 뒤 꺼지면 실패로 알린다.
-- CalendarFIF는 한 번에 하나만 뜬다. 다른 폴더의 CalendarFIF가 켜져 있으면 새로 설치한 앱이 켜지지 않으므로 처음 단계에서 그 경로를 알리고 멈춘다(그 앱은 끄지 않는다).
-- 도구는 스크립트가 먼저 검사하고 없거나 버전이 낮을 때만 설치한다(이미 맞는 것은 건드리지 않는다). Windows는 `scripts/deploy/ensure-tools.ps1`이 Node.js(`.nvmrc`의 주 버전 이상, `package.json`의 `engines`와 같다)와 배포에서는 git을 지금 PATH → 시스템 PATH 다시 읽기 → `winget install --no-upgrade`(Node는 `OpenJS.NodeJS.<버전>`, git은 `Git.Git`) 차례로 찾고, 설치하면 같은 실행 안에서 PATH를 다시 읽어 이어 간다. macOS는 `scripts/deploy/ensure-tools.sh`가 nvm·Homebrew 자리를 찾고 없으면 Homebrew로 `node@<버전>`(배포에서는 git도)을 설치한다. 관리자 권한이 필요하거나 회사 보안 프로그램에 막히거나 winget·Homebrew가 없으면 무엇을 어떻게 설치하면 되는지 한글로 알리고 멈춘다. npm 의존성은 `node_modules`가 없거나 덜 설치됐으면 `npm ci`로 채운다.
+- 한 단계라도 실패하면 그 자리에서 멈추고 뒤의 단계는 하지 않는다. 그래서 검사에 실패하거나 켜지지 않는 앱은 설치된 것으로 알리지 않고, 검사에 실패한 앱은 올라가지 않는다. 새 앱이 켜진 뒤 꺼지면 실패로 알린다.
+- 켜져 있는 앱을 끄는 것은 build-install의 "이 PC에 설치" 단계뿐이고 검사와 꾸리기가 모두 끝난 뒤다. 그 앞의 단계(도구 확인, `npm ci`, 시험)는 앱을 끄지도 켜지도 않는다. 바꿔 넣다가 실패하면 그 자리에 남은 앱을 다시 켜 두고 멈춘다(꺼 둔 채로 두지 않는다).
+- CalendarFIF는 한 번에 하나만 뜬다. build-install은 다른 폴더의 CalendarFIF가 켜져 있으면 새로 설치한 앱이 켜지지 않으므로 처음 단계에서 그 경로를 알리고 멈춘다(그 앱은 끄지 않는다).
+- 도구는 두 스크립트가 함께 쓰는 `scripts/deploy/ensure-tools.ps1`(맥은 `ensure-tools.sh`)이 먼저 검사하고 없거나 버전이 낮을 때만 설치한다(이미 맞는 것은 건드리지 않는다). Windows는 Node.js(`.nvmrc`의 주 버전 이상, `package.json`의 `engines`와 같다)와 deploy에서는 git을 지금 PATH → 시스템 PATH 다시 읽기 → `winget install --no-upgrade`(Node는 `OpenJS.NodeJS.<버전>`, git은 `Git.Git`) 차례로 찾고, 설치하면 같은 실행 안에서 PATH를 다시 읽어 이어 간다. macOS는 nvm·Homebrew 자리를 찾고 없으면 Homebrew로 `node@<버전>`(deploy에서는 git도)을 설치한다. 관리자 권한이 필요하거나 회사 보안 프로그램에 막히거나 winget·Homebrew가 없으면 무엇을 어떻게 설치하면 되는지 한글로 알리고 멈춘다. npm 의존성은 `node_modules`가 없거나 덜 설치됐으면 `npm ci`로 채운다.
 - 준비: `.env.local`. git에 없으므로 다른 PC에서는 원래 PC에서 복사해 둔다. 없거나 Firebase 값이 비었으면 안내하고 멈춘다.
-- 토큰(배포만)은 `GH_TOKEN`, `GITHUB_TOKEN`, git 자격 증명, `gh auth token` 차례로 찾고 출력하지 않는다.
+- 토큰(deploy만)은 `GH_TOKEN`, `GITHUB_TOKEN`, git 자격 증명, `gh auth token` 차례로 찾고 출력하지 않는다.
 - 비밀: `.env.local`의 `VITE_` 값(Firebase 웹 설정, 공휴일 자료 주소)은 이미 공개된 웹앱에도 실리는 값이라 앱에 들어간다. `VITE_`가 아닌 값(`OWNER_UID`)과 토큰, `.env` 파일이 꾸린 앱에 있으면 올리기 전에 멈춘다.
 - 배포 저장소는 소스 옆 `..\CalendarFIF-Release`에 받는다(`CALFIF_RELEASE_DIR`로 바꿀 수 있다). 로그는 `build\deploy-logs\`에 남는다. 같은 버전으로 다시 돌리면 그 Release의 zip만 바꾼다. 새 Release를 만들려면 `package.json`의 버전을 올린다.
-- 명령줄에서는 `node scripts/deploy/windows.mjs`(설치), `node scripts/deploy/windows.mjs --publish`(배포). 맥은 `scripts/deploy/mac.mjs`. 공통 부분은 `scripts/deploy/common.mjs`, 배포 저장소 글은 `scripts/deploy/text.mjs`. 구조는 SweetChan(OS별 설치·배포, `--publish`)과 레코드펫(Node 스크립트, OS 공통 모듈), 단계 표시와 "설치해 켜 본 뒤에 올리기"는 GitFIF를 따랐다.
+- 설치 자리는 기본으로 이 저장소의 `release\CalendarFIF-win32-x64`다. 다른 작업 폴더(워크트리)에서 꾸려 이 PC의 원래 설치 자리에 넣을 때는 `CALFIF_INSTALL_ROOT`에 그 `release` 폴더를 준다(`pack-desktop.ts`도 같은 값을 쓴다).
+- 명령줄에서는 `node scripts/deploy/windows.mjs`(build-install), `node scripts/deploy/windows.mjs --deploy`(deploy). 맥은 `scripts/deploy/mac.mjs`(`--deploy`). 공통 부분은 `scripts/deploy/common.mjs`, 배포 저장소 글은 `scripts/deploy/text.mjs`. 구조는 레코드펫(Node 스크립트, OS 공통 모듈), 단계 표시는 GitFIF를 따랐다.
 
 ## DesktopCal 기록 가져오기
 

@@ -20,7 +20,9 @@ const noInstall = process.argv.includes('--no-install');
 const root = resolve('.');
 const APP_DIR = 'CalendarFIF-win32-x64';
 const STAGED_OUT = 'build/pack-out';
-const releaseDir = resolve(root, 'release');
+// 설치 자리(release 폴더). 기본은 이 저장소의 release다. 다른 작업 폴더(워크트리)에서 꾸린 것을 이 PC의 원래 설치 자리에
+// 넣을 때는 CALFIF_INSTALL_ROOT에 그 release 폴더를 준다(2026-12-15: 원본 폴더의 소스를 건드리지 않고 설치하려고).
+const releaseDir = process.env.CALFIF_INSTALL_ROOT ? resolve(root, process.env.CALFIF_INSTALL_ROOT) : resolve(root, 'release');
 const target = resolve(releaseDir, APP_DIR);
 const readJson = (path: string) => JSON.parse(readFileSync(resolve(root, path), 'utf8')) as { version: string; dependencies?: Record<string, string> };
 

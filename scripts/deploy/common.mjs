@@ -1,5 +1,6 @@
-// 윈도우·맥 설치/배포 스크립트(scripts/deploy/windows.mjs, mac.mjs)가 함께 쓰는 부분이다. 구조는 레코드펫(scripts/deploy-release.mjs)을 따르고,
-// 단계 표시와 단계별 시간, 로그 파일, "올리기 전에 이 PC에 설치해 켜지는지 본다"는 순서는 GitFIF를 따른다.
+// 윈도우·맥 build-install/deploy 스크립트(scripts/deploy/windows.mjs, mac.mjs)가 함께 쓰는 부분이다. 구조는 레코드펫(scripts/deploy-release.mjs)을 따르고,
+// 단계 표시와 단계별 시간, 로그 파일은 GitFIF를 따른다. 2026-12-15부터 deploy는 올리기만 하고 이 PC에 설치하지 않는다
+// (설치는 build-install이 한다. 네 저장소의 scripts 이름과 기능을 같게 한 오너 지시).
 //
 // 바이너리는 어느 저장소에도 커밋하지 않는다. GitHub의 저장소 파일 한도는 100 MiB인데 꾸린 앱은 그보다 크고,
 // 바이너리는 릴리스 자산에 두는 것이 맞다. 자산 이름을 버전과 무관하게 고정해
