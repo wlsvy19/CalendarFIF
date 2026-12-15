@@ -46,7 +46,7 @@ OS마다 `build-install`과 `deploy` 두 파일이 있다. GitFIFㆍrecordpetㆍ
 
 | 파일 | 하는 일 |
 |---|---|
-| `scripts\Windows-build-install.cmd` | 도구 확인(Node.js가 없으면 winget으로 설치) → 환경 확인(`node_modules`가 없으면 `npm ci`) → 타입 검사와 단위 시험 → 꾸리기(`pack-desktop.ts --no-install`, `build\pack-out`에만) → 이 PC의 `release\CalendarFIF-win32-x64`를 지우고 새로 꾸린 것으로 바꿔 넣기(그 자리의 앱만 프로세스 번호로 끈다) → 켜고(Start-Process로 띄워 부른 쪽의 출력 핸들을 물려주지 않는다) 8초, 12초 뒤에 살아 있는지 확인. 지금 폴더의 소스를 그대로 꾸린다(브랜치나 커밋하지 않은 변경을 묻지 않는다). Release에는 올리지 않는다. |
+| `scripts\Windows-build-install.cmd` | 도구 확인(Node.js가 없으면 winget으로 설치) → 같은 저장소의 다른 실행 기다리기 → 환경 확인(디스크, `node_modules`가 빠졌거나 판이 다르면 `npm ci`) → 타입 검사와 단위 시험 → 꾸리기(`pack-desktop.ts --no-install`, `build\pack-out`에만) → 이 PC의 `release\CalendarFIF-win32-x64`를 지우고 새로 꾸린 것으로 바꿔 넣기(그 자리의 앱만 프로세스 번호로 끈다) → 켜고(Start-Process로 띄워 부른 쪽의 출력 핸들을 물려주지 않는다) 8초, 12초 뒤에 살아 있는지 확인. 지금 폴더의 소스를 그대로 꾸린다(브랜치나 커밋하지 않은 변경을 묻지 않는다). Release에는 올리지 않는다. |
 | `scripts\Windows-deploy.cmd` | 도구 확인(Node.js, git) → `main`이 깨끗한지 보고 `git pull --ff-only`(의존성이 바뀌었으면 `npm ci`) → GitHub 인증 확인 → 타입 검사와 단위 시험 → 꾸리기(`build\pack-out`) → 비밀 검사와 zip 압축(`build\pack-out`에서) → Release `v<버전>`에 `CalendarFIF-win32-x64.zip` 올리기 → 배포 저장소의 README와 `SHA256SUMS.txt` 커밋, 공개 주소 확인. 이 PC의 설치본은 지우지도, 바꾸지도, 켜거나 끄지도 않는다. |
 | `scripts/Mac-build-install.command`, `scripts/Mac-deploy.command` | PC 앱은 Windows 전용이라 맥에서는 환경 확인, 타입 검사, 단위 시험까지만 하고(deploy는 최신 소스 받기도) Windows에서 하라고 안내한다. |
 
@@ -59,6 +59,15 @@ OS마다 `build-install`과 `deploy` 두 파일이 있다. GitFIFㆍrecordpetㆍ
 - 비밀: `.env.local`의 `VITE_` 값(Firebase 웹 설정, 공휴일 자료 주소)은 이미 공개된 웹앱에도 실리는 값이라 앱에 들어간다. `VITE_`가 아닌 값(`OWNER_UID`)과 토큰, `.env` 파일이 꾸린 앱에 있으면 올리기 전에 멈춘다.
 - 배포 저장소는 소스 옆 `..\CalendarFIF-Release`에 받는다(`CALFIF_RELEASE_DIR`로 바꿀 수 있다). 로그는 `build\deploy-logs\`에 남는다. 같은 버전으로 다시 돌리면 그 Release의 zip만 바꾼다. 새 Release를 만들려면 `package.json`의 버전을 올린다.
 - 설치 자리는 기본으로 이 저장소의 `release\CalendarFIF-win32-x64`다. 다른 작업 폴더(워크트리)에서 꾸려 이 PC의 원래 설치 자리에 넣을 때는 `CALFIF_INSTALL_ROOT`에 그 `release` 폴더를 준다(`pack-desktop.ts`도 같은 값을 쓴다).
+- 어떤 경우에도 견디게(2026-12-15, GitFIF와 같은 기준):
+  - 같은 저장소의 build-install과 deploy, 같은 것을 두 번 눌러도 하나씩 돈다. 뒤에 누른 쪽은 「앞 작업이 끝나길 기다리는 중」을 보이고 기다렸다가 이어서 돈다. build-install은 같은 설치 자리, deploy는 같은 배포 저장소도 잠근다. 잠금 파일은 `%TEMP%\build-lock-*.lock`이고 잡은 프로세스가 없어지면(창을 닫음) 다음 실행이 풀어 쓴다(`scripts/deploy/buildLock.cjs`).
+  - 꾸리기는 `@electron/packager`의 임시 폴더로 작업 폴더별 `%TEMP%\calendarfif-packager-<해시>`를 쓴다(기본 `%TEMP%\electron-packager`는 다른 저장소의 꾸리기가 시작할 때 통째로 지운다).
+  - 백신이 파일을 잠깐 잡아 난 실패(EBUSY ㆍ EPERM ㆍ ENOTEMPTY)는 10초, 20초 쉬고 다시 한다(`transientRetry.cjs`). 꾸리기가 모듈을 못 찾으면 `npm ci` 뒤 다시 한다.
+  - `node_modules`는 `package.json`의 패키지가 빠졌거나 `package-lock.json`과 판이 다르면 `npm ci`로 고친다. `CALFIF_FORCE_NPM_CI=1`이면 늘 새로 설치한다.
+  - git(clone ㆍ pull ㆍ fetch ㆍ push)과 GitHub 요청은 끊김과 5xx에 몇 번 다시 한다. 자산을 올리다 끊기면 반쯤 올라간 임시 자산을 지우고 처음부터 올린다.
+  - build-install이 앱을 끈 뒤 어디서 실패하든 쓰던 앱(`build\pack-replaced`에 둔 사본)을 되돌리고, 켜져 있었으면 설치 폴더를 작업 폴더로 다시 켠다. 시작 프로그램의 CalendarFIF 값도 시작 전 값으로 되돌린다.
+  - 고칠 수 없는 실패(GitHub 로그인 만료, 인터넷 없음, 디스크 3 GB 미만, 끝까지 풀리지 않는 파일 잠금, 깨진 의존성)는 무엇을 하면 되는지 한국어 한두 줄로 알리고 끝낸다(`failureHints.cjs`).
+  - 시험용 환경 변수: `CALFIF_FAIL_AT=install|start`(그 단계의 실패를 흉내), `CALFIF_DEPLOY_DRY_RUN=1`(deploy를 올리기 직전에서 멈춤), `CALFIF_EMU=1`(켜는 앱이 에뮬레이터 프로필을 써서 이 PC의 실제 CalendarFIF와 겹치지 않는다. `CALFIF_INSTALL_ROOT`를 가짜 자리로 줄 때 함께 쓴다).
 - 명령줄에서는 `node scripts/deploy/windows.mjs`(build-install), `node scripts/deploy/windows.mjs --deploy`(deploy). 맥은 `scripts/deploy/mac.mjs`(`--deploy`). 공통 부분은 `scripts/deploy/common.mjs`, 배포 저장소 글은 `scripts/deploy/text.mjs`. 구조는 레코드펫(Node 스크립트, OS 공통 모듈), 단계 표시는 GitFIF를 따랐다.
 
 ## DesktopCal 기록 가져오기
