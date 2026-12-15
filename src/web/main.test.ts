@@ -1,5 +1,5 @@
 import { signOut } from 'firebase/auth';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type { AccessDoc, AccessSnapshot } from './access';
 import { FakeBridge } from './desktop/fakeBridge';
 
@@ -117,8 +117,30 @@ async function loadMain(): Promise<NonNullable<typeof captured.mountMain>> {
   vi.stubEnv('VITE_HOLIDAY_URL', 'https://example.com/holidays.json');
   (window as Window).calfifDesktop = bridge;
   await import('./main');
-  return captured.mountMain!;
+  const mountMain = captured.mountMain!;
+  // 올린 화면은 모두 afterEach가 내린다. 시험이 중간에 실패하거나 시간이 다 돼 끝까지 가지 않아도
+  // 그 화면의 주소ㆍ저장소ㆍ허가 듣기가 남아 다음 시험의 셈을 흐리지 않게 한다(2026-12-15: 첫 시험이
+  // 시간 초과로 끝나며 화면을 남겨 뒤의 세 시험이 함께 실패했다). 시험이 직접 destroy를 불러도 한 번만 내린다.
+  return (root, session) => {
+    const app = mountMain(root, session);
+    let alive = true;
+    const once = {
+      destroy() {
+        if (!alive) return;
+        alive = false;
+        app.destroy();
+      },
+    };
+    mounted.push(once);
+    return once;
+  };
 }
+// main.ts를 처음 불러오는 데 드는 시간(변환과 큰 모듈 묶음 읽기, 이 PC에서 혼자 돌 때 0.5초, 바쁠 때 몇 초)을
+// 첫 시험의 5초 제한에 넣지 않는다. 한 번 불러 둔 뒤의 loadMain은 이미 읽은 모듈을 쓴다.
+beforeAll(async () => {
+  await loadMain();
+  vi.unstubAllEnvs();
+});
 const lastInteractive = () => bridge.calls.filter((c) => c[0] === 'setInteractive').at(-1);
 const server = (doc: AccessDoc | null): AccessSnapshot => ({ doc, fromCache: false, hasPendingWrites: false });
 const accessDoc = (extra: Partial<AccessDoc> = {}): AccessDoc => ({ email: 'a@example.com', role: 'user', disabled: false, createdAt: 1, ...extra });
@@ -647,6 +669,7 @@ it('웹앱은 화면을 내리면 울린 알림 상자도 함께 지워진다', 
     const root = document.createElement('div');
     document.body.append(root);
     const app = mountMain(root, { uid: 'u', email: 'a@example.com' });
+    mounted.push(app);
     expect(root.querySelector('.alarm-banner')).not.toBeNull();
     access.emit!(server(accessDoc({ disabled: true })));
     expect(root.querySelector('.calendar')).toBeNull();
