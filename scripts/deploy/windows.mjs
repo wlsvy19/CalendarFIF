@@ -36,7 +36,7 @@ import {
 import { releaseNotes, releaseReadme } from './text.mjs';
 
 const deploying = process.argv.includes('--deploy');
-const TOTAL = deploying ? 7 : 5;
+const TOTAL = deploying ? 8 : 5;
 const APP_DIR = 'CalendarFIF-win32-x64';
 // 설치 자리. 기본은 이 저장소의 release\CalendarFIF-win32-x64. CALFIF_INSTALL_ROOT로 다른 release 폴더를 줄 수 있다
 // (scripts/pack-desktop.ts와 같은 값을 쓴다. 워크트리에서 꾸려 이 PC의 원래 설치 자리에 넣을 때).
