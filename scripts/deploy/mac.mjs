@@ -7,8 +7,13 @@
 //
 //   node scripts/deploy/mac.mjs            환경 확인 → 타입 검사, 단위 시험 → "Windows 전용" 안내
 //   node scripts/deploy/mac.mjs --deploy   main을 최신으로 받은 뒤 위와 같이 한다(올리는 것은 Windows의 Windows-deploy.cmd)
+//
+// Windows와 같은 기준(2026-12-15): 같은 저장소의 실행은 하나씩(뒤에 누른 쪽은 기다렸다가 이어서), 깨진 node_modules는 npm ci로 고치고,
+// git pull은 끊김에 다시 하고, 고칠 수 없는 실패는 한국어 안내로 끝낸다. 맥에는 설치하는 앱이 없어 되돌릴 것도 없다.
+import os from 'node:os';
 import {
-  assertCleanSource, ensureDependencies, assertNode, log, logError, pullSource, reportTiming, run, sourceRoot, startLog, step, stream, version,
+  acquireLocks, assertCleanSource, assertDiskSpace, ensureDependencies, assertNode, log, printFailure, pullSource, releaseLocks, reportTiming,
+  sourceRoot, startLog, step, stream, version,
 } from './common.mjs';
 
 const publishing = process.argv.includes('--deploy');
@@ -19,23 +24,21 @@ try {
   log(`CalendarFIF macOS ${publishing ? 'deploy' : 'build-install'} 검사`);
   log(`소스: ${sourceRoot}`);
   log(`로그: ${logPath}`);
+  await acquireLocks([sourceRoot], publishing ? 'mac-deploy' : 'mac-build-install');
   let n = 0;
 
   step(++n, TOTAL, '환경 확인');
   if (process.platform !== 'darwin') throw new Error('이 스크립트는 macOS용입니다. Windows에서는 scripts\\Windows-build-install.cmd나 scripts\\Windows-deploy.cmd를 씁니다.');
   assertNode();
+  assertDiskSpace([sourceRoot, os.tmpdir()], 1);
   await ensureDependencies();
 
   if (publishing) {
     step(++n, TOTAL, '저장소 상태 확인과 최신 소스 받기');
     assertCleanSource();
-    const lockBefore = run('git', ['rev-parse', 'HEAD:package-lock.json']).trim();
-    const commit = pullSource();
+    const commit = await pullSource();
     log(`소스: main ${commit}`);
-    if (run('git', ['rev-parse', 'HEAD:package-lock.json']).trim() !== lockBefore) {
-      log('받은 소스에서 의존성이 바뀌어 npm ci 를 합니다.');
-      await stream('npm ci --no-audit --no-fund');
-    }
+    await ensureDependencies(); // 받은 소스에서 의존성이 바뀌었으면 다시 설치한다
   }
   log(`버전: ${version()}`);
 
@@ -49,9 +52,9 @@ try {
   else log('PC에 설치하려면 Windows PC에서 scripts\\Windows-build-install.cmd를 더블클릭해 주세요.');
   log('맥에서는 위 검사까지만 했습니다.');
 } catch (error) {
-  logError('');
-  logError(`\x1b[31m멈춤: ${error.message}\x1b[0m`);
+  printFailure(error);
   process.exitCode = 1;
 } finally {
+  releaseLocks();
   reportTiming(startedAt);
 }

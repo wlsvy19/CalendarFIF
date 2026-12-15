@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { packager } from '@electron/packager';
 import { bundleProblem, guardDecision, hasTopLevelKoffiRequire, inUsePaths, staleReleases, swapDir } from './pack-check';
@@ -24,6 +26,11 @@ const STAGED_OUT = 'build/pack-out';
 // 넣을 때는 CALFIF_INSTALL_ROOT에 그 release 폴더를 준다(2026-12-15: 원본 폴더의 소스를 건드리지 않고 설치하려고).
 const releaseDir = process.env.CALFIF_INSTALL_ROOT ? resolve(root, process.env.CALFIF_INSTALL_ROOT) : resolve(root, 'release');
 const target = resolve(releaseDir, APP_DIR);
+// 백신 ㆍ 검색 색인이 막 만든 파일을 잠깐 쥐면 지우기가 EBUSY ㆍ EPERM ㆍ ENOTEMPTY로 실패한다. Node가 스스로 몇 번 다시 하게 한다.
+const removeDir = (p: string): void => rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+// @electron/packager는 시작할 때 <tmpdir>\electron-packager를 통째로 지운다. 기본(%TEMP%)을 쓰면 다른 저장소나 다른 작업 폴더의
+// 꾸리기와 서로 지운다(GitFIF에서 2026-12-15에 그렇게 깨졌다). 이 작업 폴더만의 자리를 쓴다(같은 폴더의 꾸리기는 잠금으로 하나씩 돈다).
+const packagerTmp = resolve(tmpdir(), `calendarfif-packager-${createHash('sha1').update(root.toLowerCase()).digest('hex').slice(0, 12)}`);
 const readJson = (path: string) => JSON.parse(readFileSync(resolve(root, path), 'utf8')) as { version: string; dependencies?: Record<string, string> };
 
 // 쓰이고 있는 실행 파일을 줄마다 하나씩 낸다: 실행 중인 앱의 경로(읽지 못하면 '?')와, Windows 시작 프로그램에 적힌 명령('RUN:'을 붙인다).
@@ -49,8 +56,13 @@ function removeOldReleases(keep: string): void {
   }
   const { remove, busy } = staleReleases(entries, keep, inUse, releaseDir);
   for (const name of remove) {
-    rmSync(resolve(releaseDir, name), { recursive: true, force: true });
-    console.log(`옛 버전을 지웠다: release/${name}`);
+    try {
+      removeDir(resolve(releaseDir, name));
+      console.log(`옛 버전을 지웠다: release/${name}`);
+    } catch (e) {
+      // 옛 버전을 못 지운 것은 설치 실패가 아니다. 다음 꾸리기나 npm run desktop:clean이 지운다.
+      console.log(`옛 버전 release/${name}을 지우지 못해 남겨 두었다: ${String(e)}`);
+    }
   }
   for (const name of busy) {
     console.log(`옛 버전 release/${name}은 실행 중이거나 Windows 시작 프로그램이 가리키고 있어서 남겨 두었다. 새 버전으로 바꿔 실행한 뒤 \`npm run desktop:clean\`을 돌리면 지워진다.`);
@@ -69,7 +81,7 @@ function renameRetry(from: string, to: string): void {
       renameSync(from, to);
       return;
     } catch (e) {
-      if (i >= 4) throw e;
+      if (i >= 9) throw e;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
     }
   }
@@ -89,8 +101,11 @@ function install(): void {
   }
   mkdirSync(releaseDir, { recursive: true });
   const aside = resolve(root, 'build/pack-replaced');
-  rmSync(aside, { recursive: true, force: true });
-  const problem = swapDir({ exists: existsSync, rename: renameRetry, remove: (p) => rmSync(p, { recursive: true, force: true }) }, staged, target, aside);
+  removeDir(aside);
+  // CALFIF_KEEP_REPLACED=1: 쓰던 앱을 build/pack-replaced에 남긴다. scripts/deploy/windows.mjs가 새 앱이 켜진 것을 본 뒤에 지우고,
+  // 켜지지 않으면 이것으로 되돌린다.
+  const keep = process.env.CALFIF_KEEP_REPLACED === '1';
+  const problem = swapDir({ exists: existsSync, rename: renameRetry, remove: (p) => (keep ? undefined : removeDir(p)) }, staged, target, aside);
   if (problem) {
     console.error(problem);
     process.exit(1);
@@ -149,7 +164,7 @@ if (hasTopLevelKoffiRequire(readFileSync(resolve(root, 'build/desktop/main.cjs')
 }
 
 const stage = resolve(root, 'build/pack-stage');
-rmSync(stage, { recursive: true, force: true });
+removeDir(stage);
 mkdirSync(stage, { recursive: true });
 writeFileSync(resolve(stage, 'package.json'), JSON.stringify(stageManifest(readJson('package.json'), readJson('node_modules/koffi/package.json').version), null, 2));
 cpSync(resolve(root, 'build/desktop'), resolve(stage, 'desktop'), { recursive: true });
@@ -170,6 +185,7 @@ const made = await packager({
   overwrite: true,
   prune: false,
   asar: false,
+  tmpdir: packagerTmp,
 });
 console.log(`꾸렸다: ${made.join(', ')}`);
 if (!emu && !noInstall) install();

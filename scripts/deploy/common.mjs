@@ -11,9 +11,16 @@
 // 그대로 실려 나가는 값이다. VITE_가 아닌 값(OWNER_UID 등)은 앱에 들어가면 안 되므로 올리기 전에 꾸린 앱을 훑는다.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import buildLock from './buildLock.cjs';
+import failureHints from './failureHints.cjs';
+import transientRetry from './transientRetry.cjs';
+
+export const { isTransientFsError } = transientRetry;
+export const { hintFor, checkDiskSpace } = failureHints;
 
 export const RELEASE_REPOSITORY = 'wlsvy19/CalendarFIF-Release';
 export const API = 'https://api.github.com';
@@ -43,12 +50,17 @@ export function startLog(name) {
   const d = new Date();
   const p2 = (n) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
-  logFile = path.join(dir, `${name}-${stamp}.log`);
+  // 두 실행이 같은 초에 시작해도 한 파일에 섞이지 않게 프로세스 번호를 붙인다.
+  logFile = path.join(dir, `${name}-${stamp}-${process.pid}.log`);
   return logFile;
 }
+// 마지막 출력(64 KiB)을 들고 있다가 실패했을 때 원인을 가려 한국어 안내를 고른다(printFailure).
+let recent = '';
+export const recentOutput = () => recent;
 function write(stream, text) {
   const clean = hide(text);
   stream.write(clean);
+  recent = (recent + clean).slice(-64 * 1024);
   if (logFile) appendFileSync(logFile, clean);
 }
 export const log = (...parts) => write(process.stdout, parts.join(' ') + '\n');
@@ -90,15 +102,117 @@ export function run(file, args, { cwd = sourceRoot, input, okStatus = [0], shell
 
 // 빌드와 시험처럼 출력이 긴 명령. 화면과 로그 파일에 그대로 흘려보낸다(받아 두면 버퍼를 넘겨 죽는다).
 // 명령은 모두 이 파일들 안의 고정 문자열이라 셸을 거쳐도 바깥 입력이 섞이지 않는다.
+// 실패하면 그 명령의 마지막 출력을 error.output에 붙인다(다시 시도할지, 무엇을 안내할지 가른다).
 export function stream(command, { cwd = sourceRoot, env = process.env } = {}) {
   log(`> ${command}`);
   return new Promise((resolve, reject) => {
+    let output = '';
+    const keep = (d) => { output = (output + d).slice(-64 * 1024); };
     const child = spawn(command, { cwd, env, shell: true });
-    child.stdout.on('data', (d) => write(process.stdout, d.toString()));
-    child.stderr.on('data', (d) => write(process.stderr, d.toString()));
-    child.on('error', (e) => reject(new Error(`${command} 실행 실패: ${e.message}`)));
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${command} 실패 (종료 코드 ${code})`))));
+    child.stdout.on('data', (d) => { const t = d.toString(); keep(t); write(process.stdout, t); });
+    child.stderr.on('data', (d) => { const t = d.toString(); keep(t); write(process.stderr, t); });
+    child.on('error', (e) => reject(Object.assign(new Error(`${command} 실행 실패: ${e.message}`), { output })));
+    child.on('close', (code) => (code === 0 ? resolve() : reject(Object.assign(new Error(`${command} 실패 (종료 코드 ${code})`), { output }))));
   });
+}
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 시험에서 기다림을 줄이려고 바꿀 수 있다(scripts/deploy/*.test.ts). 실제 실행은 이 값 그대로다.
+export const retryTiming = { fsDelaysMs: [10000, 20000], netBaseMs: 2000 };
+
+// 백신 ㆍ 검색 색인이 파일을 잠깐 잡아 난 실패(EBUSY ㆍ EPERM ㆍ ENOTEMPTY 등)면 잠깐 쉬고 다시 돌린다(모두 3번).
+// 컴파일 오류처럼 다시 해도 같은 실패는 바로 멈춘다. onFail(error)이 true를 돌려주면(예: 의존성을 고쳤다) 한 번 더 돈다.
+export async function streamRetry(command, { attempts = 3, onFail, runner = stream, ...options } = {}) {
+  let fixed = false;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await runner(command, options);
+    } catch (error) {
+      if (!fixed && onFail && (await onFail(error))) {
+        fixed = true;
+        log(`\n[다시 시도] 고친 뒤 ${command} 을(를) 다시 해요.\n`);
+        continue;
+      }
+      if (attempt >= attempts || !isTransientFsError(error.output ?? error.message)) throw error;
+      const delay = retryTiming.fsDelaysMs[Math.min(attempt - 1, retryTiming.fsDelaysMs.length - 1)];
+      log(`\n[다시 시도] 파일 잠금 오류로 실패했어요(백신 ㆍ 검색 색인이 파일을 잠깐 잡은 것으로 보여요). ${Math.round(delay / 1000)}초 뒤 다시 해요 (${attempt + 1}/${attempts}).\n`);
+      await sleep(delay);
+    }
+  }
+}
+
+// 네트워크가 잠깐 끊겨 난 실패인지. git의 출력과 fetch의 오류(cause 코드 포함)를 함께 본다.
+const NETWORK_ERROR = /ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENETUNREACH|EHOSTUNREACH|EPIPE|UND_ERR_\w+|fetch failed|socket hang up|other side closed|Could not resolve host|unable to access 'https|Failed to connect|Connection (?:timed out|reset)|early EOF|RPC failed|TLS connection|TimeoutError|aborted due to timeout|\b(?:500|502|503|504) /iu;
+export const isNetworkError = (text) => NETWORK_ERROR.test(String(text ?? ''));
+const errorText = (e) => [e?.name, e?.message, e?.cause?.code, e?.cause?.message, e?.output].filter(Boolean).join(' ');
+
+// 네트워크 일(git clone ㆍ fetch ㆍ push, GitHub 요청)을 끊김에 견디게 다시 한다. 2초, 4초, 8초 … 쉬고 모두 attempts번.
+export async function withNetworkRetry(what, fn, { attempts = 5 } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await fn(attempt);
+    } catch (error) {
+      if (attempt >= attempts || !isNetworkError(errorText(error))) throw error;
+      const delay = retryTiming.netBaseMs * 2 ** (attempt - 1);
+      log(`[다시 시도] ${what}: 네트워크가 잠깐 끊긴 것 같아요. ${Math.round(delay / 100) / 10}초 뒤 다시 해요 (${attempt + 1}/${attempts}).`);
+      await sleep(delay);
+    }
+  }
+}
+
+// run()의 네트워크용. 실패의 stderr를 보고 끊김이면 다시 한다.
+export const runNet = (what, file, args, options) =>
+  withNetworkRetry(what, async () => {
+    try {
+      return run(file, args, options);
+    } catch (error) {
+      throw Object.assign(error, { output: error.message });
+    }
+  }, { attempts: 4 });
+
+// ── 동시 실행 잠금 ───────────────────────────────────────────
+// 같은 저장소의 build-install ㆍ deploy는 한 번에 하나씩 돈다(2026-12-15, GitFIF에서 둘을 동시에 눌러 서로의 빌드 산출물과
+// packager 임시 폴더를 지워 둘 다 깨졌다. CalendarFIF도 dist-desktop ㆍ build\desktop ㆍ build\pack-stage ㆍ build\pack-out을 함께 쓴다).
+// 뒤에 누른 쪽은 「앞 작업이 끝나길 기다리는 중」을 보이고 기다렸다가 이어서 돈다. 같은 것을 두 번 눌러도 같다.
+// 잠금 파일은 OS 임시 폴더에 있고(경로 해시), 잡은 프로세스가 없어지면(창을 닫음, 실패) 다음 실행이 풀어 쓴다.
+// 여러 곳(소스, 설치 자리, 배포 저장소)을 잡을 때는 늘 같은 차례(경로 순)로 잡아 서로 기다리다 멈추지 않게 한다.
+const heldLocks = [];
+export async function acquireLocks(roots, label) {
+  const unique = [...new Map(roots.filter(Boolean).map((r) => [path.resolve(r).toLowerCase(), path.resolve(r)])).values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  for (const root of unique) {
+    const lockPath = buildLock.resolveLockPath(root);
+    const since = Date.now();
+    let timer = null;
+    await buildLock.acquireBuildLock({
+      lockPath, pid: process.pid, label,
+      onStale: (h) => log(`앞 작업(${h.broken ? '깨진 잠금' : `${h.label}, PID ${h.pid}`})이 이미 끝나 있어 잠금을 풀고 이어서 진행해요.`),
+      onWait: (h) => {
+        log(`\x1b[33m${buildLock.formatWaitMessage(h, 0)}\x1b[0m (${root})`);
+        clearInterval(timer);
+        timer = setInterval(() => log(buildLock.formatWaitMessage(h, Date.now() - since)), 60000);
+      },
+    });
+    clearInterval(timer);
+    heldLocks.push(lockPath);
+    if (Date.now() - since > 1500) log('앞 작업이 끝났어요. 이어서 진행해요.');
+  }
+}
+export function releaseLocks() {
+  while (heldLocks.length) buildLock.releaseBuildLock({ lockPath: heldLocks.pop(), pid: process.pid });
+}
+
+// 디스크가 모자라면 몇 분 빌드한 뒤에 깨지지 않게 먼저 멈춘다(꾸린 앱과 그 임시 사본에 3 GB 남짓 든다).
+export function assertDiskSpace(paths, minimumGb = 3) {
+  const problems = checkDiskSpace(paths, minimumGb);
+  if (problems.length) throw new Error(problems.join('\n'));
+}
+
+// 멈춘 까닭을 한 줄로, 알아본 경우(로그인 만료, 인터넷, 디스크, 파일 잠금, 깨진 의존성)는 무엇을 하면 되는지 한두 줄을 덧붙인다.
+export function printFailure(error) {
+  logError('');
+  logError(`\x1b[31m멈춤: ${error.message}\x1b[0m`);
+  const own = hintFor(`${error.message}\n${error.output ?? ''}\n${error.cause?.code ?? ''}`);
+  for (const line of own.length || error.output ? own : hintFor(recentOutput().slice(-4000))) logError(`\x1b[33m  ${line}\x1b[0m`);
 }
 
 // ── 준비 검사 ───────────────────────────────────────────────
@@ -108,19 +222,57 @@ export function assertNode() {
   log(`node: ${process.execPath} v${process.versions.node}`);
 }
 
-const DEPENDENCY_MARKERS = ['node_modules/electron/package.json', 'node_modules/@electron/packager/package.json', 'node_modules/tsx/package.json'];
-const dependenciesMissing = () => DEPENDENCY_MARKERS.some((at) => !existsSync(path.join(sourceRoot, at)));
-
-// node_modules가 없거나 덜 설치됐으면 npm ci 로 채운다(다른 PC에서 받은 뒤 더블클릭 한 번으로 설치되게).
-export async function ensureDependencies() {
-  if (!dependenciesMissing()) {
-    log('node_modules: 있음');
-    return;
+// node_modules가 없거나, 패키지가 빠졌거나, package-lock.json과 판이 다르면(다른 브랜치에서 받은 뒤, 중간에 끊긴 설치) npm ci로 고친다.
+// package.json에 적은 패키지(직접 의존성)만 본다. 다 합쳐 1초가 안 걸린다. CALFIF_FORCE_NPM_CI=1이면 늘 새로 설치한다.
+export function dependencyProblem(root = sourceRoot) {
+  if (!existsSync(path.join(root, 'node_modules'))) return 'node_modules가 없습니다';
+  let lock;
+  let pkg;
+  try {
+    pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+    lock = JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+  } catch (e) {
+    return `package.json이나 package-lock.json을 읽지 못했습니다: ${e.message}`;
   }
-  log('node_modules가 없거나 덜 설치되어 npm ci 를 합니다(처음 한 번, 몇 분 걸릴 수 있습니다).');
-  await stream('npm ci --no-audit --no-fund');
-  if (dependenciesMissing()) throw new Error('npm ci 뒤에도 필요한 패키지가 없습니다. 위 출력의 오류를 확인해 주세요.');
+  for (const name of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })) {
+    const want = lock.packages?.[`node_modules/${name}`]?.version;
+    const file = path.join(root, 'node_modules', name, 'package.json');
+    if (!existsSync(file)) return `${name} 패키지가 빠졌습니다`;
+    let have;
+    try {
+      have = JSON.parse(readFileSync(file, 'utf8')).version;
+    } catch {
+      return `${name} 패키지가 깨졌습니다`;
+    }
+    if (want && have !== want) return `${name}의 판이 다릅니다(설치 ${have}, package-lock ${want})`;
+  }
+  // electron의 실행 파일(node_modules/electron/dist)은 보지 않는다. npm 11은 허락하지 않은 설치 스크립트를 돌리지 않아 그것이 없을 수
+  // 있고, 꾸리기(@electron/packager)는 Electron을 따로 받아 쓴다.
+  return null;
 }
+
+export async function ensureDependencies({ force = process.env.CALFIF_FORCE_NPM_CI === '1' } = {}) {
+  const problem = force ? 'CALFIF_FORCE_NPM_CI=1' : dependencyProblem();
+  if (!problem) {
+    log('node_modules: 있음 (package-lock.json과 판이 맞음)');
+    return false;
+  }
+  log(`의존성을 다시 설치합니다(${problem}). npm ci, 몇 분 걸릴 수 있습니다.`);
+  // npm ci는 node_modules를 지우고 다시 받는다. 백신이 잡은 파일 때문이면 다시 하고, 받는 중 끊기면 npm이 스스로 몇 번 다시 한다.
+  await streamRetry('npm ci --no-audit --no-fund');
+  const after = dependencyProblem();
+  if (after) throw new Error(`npm ci 뒤에도 의존성이 맞지 않습니다(${after}). 위 출력의 오류를 확인해 주세요.`);
+  log('node_modules: 다시 설치함');
+  return true;
+}
+
+// 빌드 도중 'Cannot find module'이 나오면 의존성이 깨진 것이다. 한 번 새로 설치하고 그 명령을 다시 하게 한다(streamRetry의 onFail).
+export const repairModulesOnce = async (error) => {
+  if (!/Cannot find module|MODULE_NOT_FOUND|ERR_MODULE_NOT_FOUND/u.test(`${error.output ?? ''}${error.message}`)) return false;
+  log('빌드가 모듈을 찾지 못했어요. 의존성을 새로 설치하고 다시 해요.');
+  await ensureDependencies({ force: true });
+  return true;
+};
 
 export function readEnvFile(file) {
   const values = {};
@@ -156,22 +308,32 @@ export function assertCleanSource() {
     throw new Error('소스에 커밋하지 않은 변경이 있습니다. 먼저 커밋하거나 정리해 주세요(git status로 확인).');
 }
 
-export function pullSource() {
-  run('git', ['pull', '--ff-only', 'origin', 'main']);
+export async function pullSource() {
+  await runNet('git pull', 'git', ['pull', '--ff-only', 'origin', 'main']);
   return run('git', ['rev-parse', '--short', 'HEAD']).trim();
 }
 
 // 배포 저장소를 소스 옆(../CalendarFIF-Release)에 받아 두고 최신으로 맞춘다. 비어 있는 저장소도 받는다.
-export function ensureReleaseRepository() {
+export async function ensureReleaseRepository() {
   if (!existsSync(path.join(releaseRoot, '.git'))) {
     log(`배포 저장소를 받습니다: ${releaseRoot}`);
-    run('git', ['clone', `https://github.com/${RELEASE_REPOSITORY}.git`, releaseRoot], { cwd: path.dirname(releaseRoot) });
+    mkdirSync(path.dirname(releaseRoot), { recursive: true });
+    await withNetworkRetry('배포 저장소 받기', async () => {
+      // 받다가 끊겨 반쯤 생긴 폴더가 있으면 지우고 다시 받는다.
+      if (existsSync(releaseRoot) && !existsSync(path.join(releaseRoot, '.git', 'HEAD'))) rmSync(releaseRoot, { recursive: true, force: true, maxRetries: 5 });
+      try {
+        run('git', ['clone', `https://github.com/${RELEASE_REPOSITORY}.git`, releaseRoot], { cwd: path.dirname(releaseRoot) });
+      } catch (error) {
+        rmSync(releaseRoot, { recursive: true, force: true, maxRetries: 5 });
+        throw Object.assign(error, { output: error.message });
+      }
+    }, { attempts: 4 });
   }
   if (run('git', ['status', '--porcelain'], { cwd: releaseRoot }).trim())
     throw new Error(`배포 저장소에 커밋하지 않은 변경이 있습니다: ${releaseRoot}`);
-  const remoteHasMain = run('git', ['ls-remote', '--heads', 'origin', 'main'], { cwd: releaseRoot }).trim().length > 0;
+  const remoteHasMain = (await runNet('배포 저장소 확인', 'git', ['ls-remote', '--heads', 'origin', 'main'], { cwd: releaseRoot })).trim().length > 0;
   if (remoteHasMain) {
-    run('git', ['fetch', 'origin', 'main'], { cwd: releaseRoot });
+    await runNet('배포 저장소 받기', 'git', ['fetch', 'origin', 'main'], { cwd: releaseRoot });
     run('git', ['checkout', '-B', 'main', 'origin/main'], { cwd: releaseRoot });
   } else {
     log('배포 저장소가 비어 있습니다. 올릴 때 README와 체크섬으로 첫 커밋을 만듭니다.');
@@ -203,7 +365,7 @@ async function github(method, url, token, { body, binary, contentType } = {}) {
   const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'calendarfif-deploy' };
   if (binary) headers['Content-Type'] = contentType;
   else if (body) headers['Content-Type'] = 'application/json';
-  const answer = await fetch(url, { method, headers, body: binary ?? (body ? JSON.stringify(body) : undefined) });
+  const answer = await fetch(url, { method, headers, body: binary ?? (body ? JSON.stringify(body) : undefined), signal: AbortSignal.timeout(binary ? 30 * 60000 : 60000) });
   const text = await answer.text();
   let parsed = null;
   try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }
@@ -212,14 +374,23 @@ async function github(method, url, token, { body, binary, contentType } = {}) {
 
 // 릴리스를 찾거나 만들고 자산을 올린다. 새 파일을 임시 이름(.uploading)으로 끝까지 올린 뒤에야 옛 파일을 지우고
 // 이름을 바꾼다(레코드펫: 올리는 도중 끊겨 내려받을 파일이 사라진 일이 있었다). 다른 OS의 자산은 건드리지 않는다.
+// 네트워크가 끊기거나(fetch 오류) GitHub이 잠깐 5xx ㆍ 429를 내면 다시 한다. 4xx(로그인 만료 등)는 다시 해도 같아 바로 돌려준다.
+async function githubRetry(method, url, token, options) {
+  return withNetworkRetry(`GitHub ${method}`, async () => {
+    const a = await github(method, url, token, options);
+    if (a.status >= 500 || a.status === 429) throw new Error(`${a.status} GitHub 일시 오류`);
+    return a;
+  });
+}
+
 export async function uploadAssets({ token, version, notes, assets }) {
   const ask = async (method, url, options) => {
-    const a = await github(method, url, token, options);
+    const a = await githubRetry(method, url, token, options);
     if (a.status >= 400) throw new Error(`GitHub 요청 실패 (${a.status} ${method} ${url.replace(/\?.*$/, '')}): ${hide(a.body?.message ?? '')}`);
     return a.body;
   };
   const tag = `v${version}`;
-  const found = await github('GET', `${API}/repos/${RELEASE_REPOSITORY}/releases/tags/${tag}`, token);
+  const found = await githubRetry('GET', `${API}/repos/${RELEASE_REPOSITORY}/releases/tags/${tag}`, token);
   let release = found.status === 200 ? found.body : null;
   if (!release && found.status !== 404) throw new Error(`GitHub 요청 실패 (${found.status}): 릴리스 ${tag} 확인`);
   if (!release) {
@@ -233,7 +404,17 @@ export async function uploadAssets({ token, version, notes, assets }) {
     for (const e of release.assets ?? []) if (e.name === staging) await ask('DELETE', `${API}/repos/${RELEASE_REPOSITORY}/releases/assets/${e.id}`);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     log(`${asset.name} (${(bytes.length / 1048576).toFixed(1)} MiB)을 올립니다. 몇 분 걸릴 수 있습니다.`);
-    const added = await ask('POST', `${UPLOADS}/repos/${RELEASE_REPOSITORY}/releases/${release.id}/assets?name=${encodeURIComponent(staging)}`, { binary: bytes, contentType: asset.contentType });
+    // 올리는 도중 끊기면 GitHub에 반쯤 올라간 임시 자산이 남는다. 다시 할 때마다 그것을 지우고 처음부터 올린다.
+    const added = await withNetworkRetry(`${asset.name} 올리기`, async (attempt) => {
+      if (attempt > 1) {
+        const now = await ask('GET', `${API}/repos/${RELEASE_REPOSITORY}/releases/${release.id}`);
+        for (const e of now.assets ?? []) if (e.name === staging) await ask('DELETE', `${API}/repos/${RELEASE_REPOSITORY}/releases/assets/${e.id}`);
+      }
+      const a = await github('POST', `${UPLOADS}/repos/${RELEASE_REPOSITORY}/releases/${release.id}/assets?name=${encodeURIComponent(staging)}`, token, { binary: bytes, contentType: asset.contentType });
+      if (a.status >= 500 || a.status === 429) throw new Error(`${a.status} GitHub 일시 오류`);
+      if (a.status >= 400) throw new Error(`GitHub 요청 실패 (${a.status} POST 자산 올리기): ${hide(a.body?.message ?? '')}`);
+      return a.body;
+    }, { attempts: 4 });
     if (!Number.isInteger(added?.id)) throw new Error(`올린 ${asset.name}의 자산 번호를 받지 못해 옛 파일을 그대로 둡니다.`);
     for (const e of release.assets ?? []) if (e.name === asset.name) await ask('DELETE', `${API}/repos/${RELEASE_REPOSITORY}/releases/assets/${e.id}`);
     await ask('PATCH', `${API}/repos/${RELEASE_REPOSITORY}/releases/assets/${added.id}`, { body: { name: asset.name } });
@@ -251,7 +432,7 @@ export function mergeChecksums(before, entries) {
 }
 
 // 배포 저장소에 README(처음 한 번)와 체크섬을 커밋하고 push한다. 비어 있는 저장소에서는 이것이 첫 커밋이 된다.
-export function commitReleaseRepository(message) {
+export async function commitReleaseRepository(message) {
   const files = ['README.md', 'SHA256SUMS.txt'].filter((f) => existsSync(path.join(releaseRoot, f)));
   run('git', ['add', ...files], { cwd: releaseRoot });
   const staged = spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: releaseRoot });
@@ -260,7 +441,7 @@ export function commitReleaseRepository(message) {
     return false;
   }
   run('git', ['commit', '-m', message], { cwd: releaseRoot });
-  run('git', ['push', 'origin', 'HEAD:main'], { cwd: releaseRoot });
+  await runNet('배포 저장소 push', 'git', ['push', 'origin', 'HEAD:main'], { cwd: releaseRoot });
   log('배포 저장소에 커밋하고 push했습니다.');
   return true;
 }
@@ -268,10 +449,15 @@ export function commitReleaseRepository(message) {
 // 공개 주소로 실제로 내려받아지는지(크기까지) 본다.
 export async function verifyPublished(name, bytes) {
   const url = `https://github.com/${RELEASE_REPOSITORY}/releases/latest/download/${name}`;
-  for (let i = 0; i < 6; i++) {
-    const a = await fetch(url, { method: 'HEAD', redirect: 'follow' });
-    const size = Number(a.headers.get('content-length'));
-    if (a.status === 200 && size === bytes) {
+  for (let i = 0; i < 10; i++) {
+    let a = null;
+    try {
+      a = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(60000) });
+    } catch (error) {
+      log(`공개 주소 확인이 끊겼어요(${error.cause?.code ?? error.message}). 5초 뒤 다시 봐요.`);
+    }
+    const size = Number(a?.headers.get('content-length'));
+    if (a?.status === 200 && size === bytes) {
       log(`공개 주소 확인: ${url} (${size} byte)`);
       return url;
     }
