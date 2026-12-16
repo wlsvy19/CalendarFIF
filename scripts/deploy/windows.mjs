@@ -137,6 +137,15 @@ function otherRunningPaths(exe) {
   return out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 
+// 이 자리의 CalendarFIF.exe만 끈다(Electron의 자식 프로세스도 모두 같은 실행 파일이라 함께 잡힌다). 끄는 순간에 경로를 다시 보고
+// 프로세스 번호로만 끈다. taskkill /T(프로세스 트리)는 쓰지 않는다: 부모 프로세스 번호가 재사용되면 앱과 상관없는 프로세스가
+// 「자식」으로 잡혀 함께 꺼진다(2026-12-16 실사용 확인에서 연달아 누른 build-install의 앞 창이 뒤 실행이 앱을 끌 때 같이 닫혔다).
+function killAt(exe) {
+  powershellOut(
+    "Get-Process CalendarFIF -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:CALFIF_EXE } | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }; exit 0",
+    { ...process.env, CALFIF_EXE: exe });
+}
+
 async function stopInstalledApp() {
   const pids = pidsAt(appExe);
   if (!pids.length) {
@@ -144,7 +153,7 @@ async function stopInstalledApp() {
     return;
   }
   detail(`켜져 있던 CalendarFIF(프로세스 ${pids.join(', ')})를 껐습니다.`);
-  for (const pid of pids) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { encoding: 'utf8' });
+  killAt(appExe);
   for (let i = 0; i < 50 && pidsAt(appExe).length; i++) await sleep(200);
   if (pidsAt(appExe).length) throw new Error('CalendarFIF가 꺼지지 않았습니다. 트레이에서 앱을 끈 뒤 다시 눌러 주세요.');
 }
@@ -179,7 +188,7 @@ async function startInstalledApp() {
 // 바꿔 넣기 전에 멈춤) 그 자리에 있는 것을 그대로 둔다.
 async function rollbackInstall() {
   if (!existsSync(path.join(backupDir, 'CalendarFIF.exe'))) return false;
-  for (const pid of pidsAt(appExe)) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { encoding: 'utf8' });
+  killAt(appExe);
   for (let i = 0; i < 50 && pidsAt(appExe).length; i++) await sleep(200);
   if (existsSync(appDir)) {
     const failed = path.join(sourceRoot, 'build', 'pack-failed');
