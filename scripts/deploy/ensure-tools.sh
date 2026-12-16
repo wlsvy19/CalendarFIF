@@ -57,7 +57,6 @@ calfif_brew_guide() {
 ensure_tools() {
   local need
   need="$(calfif_need_node)"
-  echo "도구 확인"
   if ! calfif_node_ok "$need" && ! calfif_add_known_node_paths "$need"; then
     if ! calfif_find_brew; then
       echo "Node.js $need 이상을 찾지 못했습니다."
@@ -76,7 +75,6 @@ ensure_tools() {
     fi
     echo "Node.js: 설치했고 PATH에 더해 이어 갑니다."
   fi
-  echo "  node: $(command -v node) $(node -v)"
 
   if [ "${1:-}" = "deploy" ] && ! command -v git >/dev/null 2>&1; then
     if ! calfif_find_brew; then
@@ -87,6 +85,5 @@ ensure_tools() {
     echo "git이 없어 Homebrew로 설치합니다."
     brew install git || { echo "Homebrew로 git을 설치하지 못했습니다. xcode-select --install 로 설치해 주세요."; return 1; }
   fi
-  [ "${1:-}" = "deploy" ] && echo "  git: $(command -v git)"
   return 0
 }

@@ -36,10 +36,15 @@ function Test-Git {
   return [bool](Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue)
 }
 
+# 도구가 갖춰져 있으면 아무것도 찍지 않는다(windows.mjs가 머리말부터 찍는다. 2026-12-16 오너: 쓸데없는 로그 지우기).
+# 준비하지 못하면 windows.mjs와 같은 빨간 띠로 끝낸다.
 function Stop-WithGuide([string]$what, [string]$guide) {
   Write-Host ''
-  Write-Host "$what 을(를) 자동으로 설치하지 못했습니다." -ForegroundColor Red
   Write-Host $guide
+  Write-Host ''
+  Write-Host '==============================' -ForegroundColor Red
+  Write-Host "실패: $what 을(를) 자동으로 설치하지 못했습니다. 위 안내대로 설치한 뒤 다시 눌러 주세요." -ForegroundColor Red
+  Write-Host '==============================' -ForegroundColor Red
   exit 1
 }
 
@@ -66,20 +71,17 @@ function Initialize-Tool([string]$name, [scriptblock]$ready, [string]$wingetId, 
   Stop-WithGuide $name ("winget 종료 코드 $code. 관리자 권한이 필요하거나 회사 보안 프로그램(AhnLab MDS 등)이 설치를 막았을 수 있습니다.`n" + $guide)
 }
 
-Write-Host '도구 확인'
 Initialize-Tool "Node.js $needNode" { (Get-NodeMajor) -ge $needNode } "OpenJS.NodeJS.$needNode" (
   "  방법 1: 시작 메뉴에서 PowerShell을 '관리자 권한으로 실행'하고 다음을 입력한 뒤 이 파일을 다시 더블클릭합니다.`n" +
   "          winget install --id OpenJS.NodeJS.$needNode --exact --source winget`n" +
   "  방법 2: https://nodejs.org 에서 Node.js $needNode 설치 파일(.msi)을 받아 설치한 뒤 다시 더블클릭합니다.`n" +
   "  회사 PC에서 보안 프로그램이 막으면 IT 담당자에게 Node.js $needNode 설치를 요청해 주세요.")
 $nodeExe = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
-Write-Host "  node: $nodeExe v$(& $nodeExe -p 'process.versions.node')"
 
 if ($Deploy) {
   Initialize-Tool 'Git' { Test-Git } 'Git.Git' (
     "  방법 1: 관리자 권한 PowerShell에서 winget install --id Git.Git --exact --source winget 을 입력한 뒤 다시 더블클릭합니다.`n" +
     "  방법 2: https://git-scm.com/download/win 에서 받아 설치한 뒤 다시 더블클릭합니다.")
-  Write-Host "  git: $((Get-Command git.exe -CommandType Application | Select-Object -First 1).Source)"
 }
 
 $nodeArgs = @('scripts\deploy\windows.mjs')

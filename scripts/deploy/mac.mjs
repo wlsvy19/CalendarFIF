@@ -12,18 +12,18 @@
 // git pull은 끊김에 다시 하고, 고칠 수 없는 실패는 한국어 안내로 끝낸다. 맥에는 설치하는 앱이 없어 되돌릴 것도 없다.
 import os from 'node:os';
 import {
-  acquireLocks, assertCleanSource, assertDiskSpace, ensureDependencies, assertNode, log, printFailure, pullSource, releaseLocks, reportTiming,
-  sourceRoot, startLog, step, stream, version,
+  acquireLocks, assertCleanSource, assertDiskSpace, detail, ensureDependencies, assertNode, finish, note, printHeader, pullSource, releaseLocks,
+  runChecks, sourceRoot, startLog, step, version,
 } from './common.mjs';
 
 const publishing = process.argv.includes('--deploy');
 const TOTAL = publishing ? 4 : 3;
 const startedAt = Date.now();
+const label = publishing ? 'Deploy' : 'Build-install';
 const logPath = startLog(publishing ? 'mac-deploy' : 'mac-build-install');
 try {
-  log(`CalendarFIF macOS ${publishing ? 'deploy' : 'build-install'} 검사`);
-  log(`소스: ${sourceRoot}`);
-  log(`로그: ${logPath}`);
+  printHeader(`CalendarFIF macOS ${publishing ? 'deploy' : 'build-install'} (검사와 안내만, PC 앱은 Windows 전용)`, startedAt);
+  note(`로그: ${logPath}`);
   await acquireLocks([sourceRoot], publishing ? 'mac-deploy' : 'mac-build-install');
   let n = 0;
 
@@ -32,29 +32,26 @@ try {
   assertNode();
   assertDiskSpace([sourceRoot, os.tmpdir()], 1);
   await ensureDependencies();
+  detail(`Node ${process.versions.node}, 부품 맞음, 버전 ${version()}`);
 
   if (publishing) {
     step(++n, TOTAL, '저장소 상태 확인과 최신 소스 받기');
     assertCleanSource();
     const commit = await pullSource();
-    log(`소스: main ${commit}`);
     await ensureDependencies(); // 받은 소스에서 의존성이 바뀌었으면 다시 설치한다
+    detail(`main ${commit}`);
   }
-  log(`버전: ${version()}`);
 
   step(++n, TOTAL, '소스 검사 (타입 검사, 단위 시험)');
-  await stream('npx tsc --noEmit');
-  await stream('npx vitest run --project unit --project dom --maxWorkers=4');
+  await runChecks();
 
   step(++n, TOTAL, publishing ? '배포' : '설치');
-  log('\x1b[33mCalendarFIF PC 앱은 Windows 전용이라 이 맥에 설치하거나 Release에 올릴 것이 없습니다.\x1b[0m');
-  if (publishing) log('Release에 올리려면 Windows PC에서 git pull 한 뒤 scripts\\Windows-deploy.cmd를 더블클릭해 주세요.');
-  else log('PC에 설치하려면 Windows PC에서 scripts\\Windows-build-install.cmd를 더블클릭해 주세요.');
-  log('맥에서는 위 검사까지만 했습니다.');
+  detail('\x1b[33mCalendarFIF PC 앱은 Windows 전용이라 이 맥에 설치하거나 Release에 올릴 것이 없습니다.\x1b[0m');
+  if (publishing) detail('Release에 올리려면 Windows PC에서 git pull 한 뒤 scripts\\Windows-deploy.cmd를 더블클릭해 주세요.');
+  else detail('PC에 설치하려면 Windows PC에서 scripts\\Windows-build-install.cmd를 더블클릭해 주세요.');
+  finish(null, startedAt, { label, success: '맥에서 할 검사를 마쳤습니다(설치 ㆍ 올리기는 Windows에서).' });
 } catch (error) {
-  printFailure(error);
-  process.exitCode = 1;
+  finish(error, startedAt, { label });
 } finally {
   releaseLocks();
-  reportTiming(startedAt);
 }

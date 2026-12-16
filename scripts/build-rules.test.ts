@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { buildRules } from './build-rules';
 
-const template = readFileSync('firestore.rules.template', 'utf8');
+const template = readFileSync(new URL('../firestore.rules.template', import.meta.url), 'utf8');
 
 it('uid를 규칙에 넣는다', () => {
   const rules = buildRules(template, 'abc123');

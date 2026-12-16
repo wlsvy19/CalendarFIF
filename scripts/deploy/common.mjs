@@ -66,29 +66,91 @@ function write(stream, text) {
 export const log = (...parts) => write(process.stdout, parts.join(' ') + '\n');
 export const logError = (...parts) => write(process.stderr, parts.join(' ') + '\n');
 
+// 로그 파일에만 적는다(화면에는 내지 않는다). 성공한 명령의 긴 출력, 자세한 경로 같은 것.
+export const note = (...parts) => record(parts.join(' ') + '\n');
+function record(text) {
+  const clean = hide(text);
+  recent = (recent + clean).slice(-64 * 1024);
+  if (logFile) appendFileSync(logFile, clean);
+}
+
+// ── 진행 ㆍ 결과 출력 ─────────────────────────────────────────
+// GitFIF ㆍ recordpet ㆍ SweetChan과 같은 꼴(2026-12-16 오너: 「쓸데없는 로그를 다 지우고, 다른 프로그램들처럼 시작한 시간 ㆍ
+// 걸린 시간 등 같은 형식으로만」. 기준은 SweetChan d5f4ca2의 scripts/deploy/common.mjs):
+//   맨 위   CalendarFIF Windows build-install (...) / 소스: ... / Build start: 2026.12.16 10:00:00
+//   단계    [k/N] 단계 이름 (청록), 그 아래는 꼭 필요한 한두 줄만 두 칸 들여서
+//   맨 끝   단계별 걸린 시간(단계마다) / Build start / Build-install date(또는 Deploy date) / Total time / 성공(파랑) ㆍ 실패(빨강) 띠
+// 시험 ㆍ npm ci ㆍ 빌드 도구의 출력은 성공하면 숨기고(로그 파일에는 남는다) 실패하면 실패 부분과 끝부분만 보인다.
+
+/** 2026.12.16 10:04:21 (이 컴퓨터 시각). */
+export function formatClock(date = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}.${p(date.getMonth() + 1)}.${p(date.getDate())} ${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())}`;
+}
+
+/** 4m 21s ㆍ 38s ㆍ 1h 2m 3s. */
+export function formatDuration(ms) {
+  const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h) return `${h}h ${m}m ${s}s`;
+  if (m) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
+/** 맨 위 머리말. 시작 시각이 바로 보이게 한다. */
+export function printHeader(title, startedAt, lines = []) {
+  log(title);
+  log(`소스: ${sourceRoot}`);
+  for (const line of lines) log(line);
+  log(`Build start: ${formatClock(new Date(startedAt))}`);
+}
+
 const steps = [];
 let current = null;
 const finishStep = () => {
   if (current) steps.push({ name: current.name, ms: Date.now() - current.at });
   current = null;
 };
+/** [k/N] 단계 이름(청록). 단계마다 걸린 시간을 잰다. 단계 아래 줄은 detail로 두 칸 들여 쓴다. */
 export function step(index, total, name) {
   finishStep();
   current = { name, at: Date.now() };
   log('');
   log(`\x1b[36m[${index}/${total}] ${name}\x1b[0m`);
 }
-const fmt = (ms) => {
-  const s = Math.round(ms / 1000);
-  return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`;
-};
-export function reportTiming(startedAt) {
+export const detail = (...parts) => log(`  ${parts.join(' ')}`);
+
+/**
+ * 끝맺음. 단계별 걸린 시간, 시작 시각 ㆍ 끝난 시각 ㆍ 걸린 시간, 그리고 성공(파랑) ㆍ 실패(빨강) 띠를 찍고 종료 코드를 정한다.
+ * 알아본 실패는 할 일을 한국어로 덧붙인다(hintFor). label은 'Build-install' 또는 'Deploy'.
+ */
+export function finish(error, startedAt, { label = 'Build-install', success = '끝났습니다.', now = new Date() } = {}) {
   finishStep();
   log('');
-  log('단계별 걸린 시간');
-  for (const s of steps) log(`  ${fmt(s.ms).padStart(8)}  ${s.name}`);
-  log(`  ${fmt(Date.now() - startedAt).padStart(8)}  전체`);
-  if (logFile) log(`로그: ${logFile}`);
+  if (steps.length) {
+    log('단계별 걸린 시간');
+    for (const s of steps) log(`  ${formatDuration(s.ms).padStart(7)}  ${s.name}`);
+    log('');
+  }
+  log(`Build start: ${formatClock(new Date(startedAt))}`);
+  log(`${label} date: ${formatClock(now)}`);
+  log(`Total time: ${formatDuration(now.getTime() - startedAt)}`);
+  log('');
+  const bar = '==============================';
+  if (error) {
+    log(`\x1b[1;31m${bar}\x1b[0m`);
+    log(`\x1b[1;31m실패: ${error.message}\x1b[0m`);
+    for (const line of failureNotes(error)) log(`\x1b[33m  ${line}\x1b[0m`);
+    if (logFile) log(`\x1b[33m  전체 기록: ${logFile}\x1b[0m`);
+    log(`\x1b[1;31m${bar}\x1b[0m`);
+    process.exitCode = 1;
+  } else {
+    log(`\x1b[1;34m${bar}\x1b[0m`);
+    log(`\x1b[1;34m성공: ${success}\x1b[0m`);
+    log(`\x1b[1;34m${bar}\x1b[0m`);
+  }
 }
 
 // ── 명령 실행 ───────────────────────────────────────────────
@@ -100,20 +162,73 @@ export function run(file, args, { cwd = sourceRoot, input, okStatus = [0], shell
   return r.stdout ?? '';
 }
 
-// 빌드와 시험처럼 출력이 긴 명령. 화면과 로그 파일에 그대로 흘려보낸다(받아 두면 버퍼를 넘겨 죽는다).
+// 빌드와 시험처럼 출력이 긴 명령. 출력은 로그 파일에만 적고 화면에는 내지 않는다(2026-12-16 오너: 쓸데없는 로그 지우기).
+// 실패하면 그 명령의 실패 부분과 끝부분(failurePart, 기본은 끝 60줄)을 화면에 보인다. 받아 두는 것은 마지막 256 KiB뿐이다.
 // 명령은 모두 이 파일들 안의 고정 문자열이라 셸을 거쳐도 바깥 입력이 섞이지 않는다.
-// 실패하면 그 명령의 마지막 출력을 error.output에 붙인다(다시 시도할지, 무엇을 안내할지 가른다).
-export function stream(command, { cwd = sourceRoot, env = process.env } = {}) {
-  log(`> ${command}`);
+// 실패하면 그 명령의 마지막 출력을 error.output에 붙인다(다시 시도할지, 무엇을 안내할지 가른다). 성공하면 출력을 돌려준다.
+export function stream(command, { cwd = sourceRoot, env = process.env, failurePart = (text) => tailLines(text, 60) } = {}) {
+  note(`> ${command}`);
   return new Promise((resolve, reject) => {
     let output = '';
-    const keep = (d) => { output = (output + d).slice(-64 * 1024); };
+    const keep = (d) => { const t = d.toString(); output = (output + t).slice(-256 * 1024); record(t); };
     const child = spawn(command, { cwd, env, shell: true });
-    child.stdout.on('data', (d) => { const t = d.toString(); keep(t); write(process.stdout, t); });
-    child.stderr.on('data', (d) => { const t = d.toString(); keep(t); write(process.stderr, t); });
-    child.on('error', (e) => reject(Object.assign(new Error(`${command} 실행 실패: ${e.message}`), { output })));
-    child.on('close', (code) => (code === 0 ? resolve() : reject(Object.assign(new Error(`${command} 실패 (종료 코드 ${code})`), { output }))));
+    child.stdout.on('data', keep);
+    child.stderr.on('data', keep);
+    const fail = (message) => {
+      const shown = failurePart(stripAnsi(hide(output))).trim();
+      if (shown) {
+        log(`  --- ${command} 출력(실패 부분과 끝부분) ---`);
+        for (const line of shown.split(/\r?\n/)) log(`  ${line}`);
+        log('  ---');
+      }
+      reject(Object.assign(new Error(message), { output }));
+    };
+    child.on('error', (e) => fail(`${command} 실행 실패: ${e.message}`));
+    child.on('close', (code) => (code === 0 ? resolve(output) : fail(`${command} 실패 (종료 코드 ${code})`)));
   });
+}
+
+// eslint-disable-next-line no-control-regex
+export const stripAnsi = (text) => String(text).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+export const tailLines = (text, n) => String(text).replace(/\s+$/u, '').split(/\r?\n/).slice(-n).join('\n');
+
+/** vitest 출력에서 시험 수를 읽는다(「Tests  1607 passed (1607)」, 실패가 있으면 「Tests  2 failed | 1605 passed (1607)」). 못 읽으면 null. */
+export function vitestCounts(output) {
+  const m = /^\s*Tests\s+(.+?)\s+\((\d+)\)\s*$/mu.exec(stripAnsi(output));
+  if (!m) return null;
+  const count = (word) => Number(new RegExp(`(\\d+) ${word}`, 'u').exec(m[1])?.[1] ?? 0);
+  return { tests: Number(m[2]), pass: count('passed'), fail: count('failed') };
+}
+
+/** 실패한 vitest 출력에서 보여 줄 부분: 「Failed Tests」(없으면 「Failed Suites」 ㆍ「Unhandled」) 묶음부터 끝까지(최대 150줄), 없으면 끝 80줄. */
+export function vitestFailurePart(output) {
+  const text = stripAnsi(output);
+  const at = text.search(/^.*(?:Failed Tests|Failed Suites|Unhandled (?:Errors|Rejection)).*$/mu);
+  if (at < 0) return tailLines(text, 80);
+  const lines = text.slice(at).replace(/\s+$/u, '').split(/\r?\n/);
+  return lines.length > 150 ? [...lines.slice(0, 120), '  …', ...lines.slice(-30)].join('\n') : lines.join('\n');
+}
+
+/**
+ * 타입 검사와 단위 시험. 성공하면 출력을 숨기고 「타입 검사 통과」 ㆍ「시험 N개 통과」만, 실패하면 실패한 부분만 보인다.
+ * 이 PC가 바쁘면 시간을 재는 시험이 가끔 실패해(2026-11-16, 2026-12-15) 시험은 한 번 더 돌린다. 일꾼 수도 줄인다(CLAUDE.md).
+ */
+export async function runChecks({ runner = stream } = {}) {
+  await runner('npx tsc --noEmit', { failurePart: (text) => tailLines(text, 60) });
+  detail('타입 검사 통과');
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const output = await runner('npx vitest run --project unit --project dom --maxWorkers=4', { failurePart: vitestFailurePart });
+      const counts = vitestCounts(output);
+      detail(counts ? `시험 ${counts.tests}개 통과` : '시험 통과');
+      return counts;
+    } catch (error) {
+      const counts = vitestCounts(error.output ?? '');
+      const what = counts?.fail ? `시험 ${counts.tests}개 가운데 ${counts.fail}개가 실패했습니다` : '시험이 실패했습니다';
+      if (attempt >= 2) throw Object.assign(new Error(`${what}. 위 출력을 확인해 주세요.`), { output: error.output });
+      detail(`[다시 시도] ${what}. PC가 바쁠 때 시간을 재는 시험이 가끔 실패해 한 번 더 돌려요.`);
+    }
+  }
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -130,12 +245,12 @@ export async function streamRetry(command, { attempts = 3, onFail, runner = stre
     } catch (error) {
       if (!fixed && onFail && (await onFail(error))) {
         fixed = true;
-        log(`\n[다시 시도] 고친 뒤 ${command} 을(를) 다시 해요.\n`);
+        detail(`[다시 시도] 고친 뒤 다시 해요: ${command}`);
         continue;
       }
       if (attempt >= attempts || !isTransientFsError(error.output ?? error.message)) throw error;
       const delay = retryTiming.fsDelaysMs[Math.min(attempt - 1, retryTiming.fsDelaysMs.length - 1)];
-      log(`\n[다시 시도] 파일 잠금 오류로 실패했어요(백신 ㆍ 검색 색인이 파일을 잠깐 잡은 것으로 보여요). ${Math.round(delay / 1000)}초 뒤 다시 해요 (${attempt + 1}/${attempts}).\n`);
+      detail(`[다시 시도] 파일 잠금 오류로 실패했어요(백신 ㆍ 검색 색인이 파일을 잠깐 잡은 것으로 보여요). ${Math.round(delay / 1000)}초 뒤 다시 해요 (${attempt + 1}/${attempts}).`);
       await sleep(delay);
     }
   }
@@ -154,7 +269,7 @@ export async function withNetworkRetry(what, fn, { attempts = 5 } = {}) {
     } catch (error) {
       if (attempt >= attempts || !isNetworkError(errorText(error))) throw error;
       const delay = retryTiming.netBaseMs * 2 ** (attempt - 1);
-      log(`[다시 시도] ${what}: 네트워크가 잠깐 끊긴 것 같아요. ${Math.round(delay / 100) / 10}초 뒤 다시 해요 (${attempt + 1}/${attempts}).`);
+      detail(`[다시 시도] ${what}: 네트워크가 잠깐 끊긴 것 같아요. ${Math.round(delay / 100) / 10}초 뒤 다시 해요 (${attempt + 1}/${attempts}).`);
       await sleep(delay);
     }
   }
@@ -185,16 +300,17 @@ export async function acquireLocks(roots, label) {
     let timer = null;
     await buildLock.acquireBuildLock({
       lockPath, pid: process.pid, label,
-      onStale: (h) => log(`앞 작업(${h.broken ? '깨진 잠금' : `${h.label}, PID ${h.pid}`})이 이미 끝나 있어 잠금을 풀고 이어서 진행해요.`),
+      onStale: (h) => detail(`앞 작업(${h.broken ? '깨진 잠금' : `${h.label}, PID ${h.pid}`})이 이미 끝나 있어 잠금을 풀고 이어서 진행해요.`),
       onWait: (h) => {
-        log(`\x1b[33m${buildLock.formatWaitMessage(h, 0)}\x1b[0m (${root})`);
+        detail(`\x1b[33m${buildLock.formatWaitMessage(h, 0)}\x1b[0m`);
+        note(`잠금 자리: ${root}`);
         clearInterval(timer);
-        timer = setInterval(() => log(buildLock.formatWaitMessage(h, Date.now() - since)), 60000);
+        timer = setInterval(() => detail(buildLock.formatWaitMessage(h, Date.now() - since)), 60000);
       },
     });
     clearInterval(timer);
     heldLocks.push(lockPath);
-    if (Date.now() - since > 1500) log('앞 작업이 끝났어요. 이어서 진행해요.');
+    if (Date.now() - since > 1500) detail('앞 작업이 끝났어요. 이어서 진행해요.');
   }
 }
 export function releaseLocks() {
@@ -207,19 +323,17 @@ export function assertDiskSpace(paths, minimumGb = 3) {
   if (problems.length) throw new Error(problems.join('\n'));
 }
 
-// 멈춘 까닭을 한 줄로, 알아본 경우(로그인 만료, 인터넷, 디스크, 파일 잠금, 깨진 의존성)는 무엇을 하면 되는지 한두 줄을 덧붙인다.
-export function printFailure(error) {
-  logError('');
-  logError(`\x1b[31m멈춤: ${error.message}\x1b[0m`);
+// 멈춘 까닭에 덧붙일 안내. 알아본 경우(로그인 만료, 인터넷, 디스크, 파일 잠금, 깨진 의존성)는 무엇을 하면 되는지 한두 줄(finish가 찍는다).
+export function failureNotes(error) {
   const own = hintFor(`${error.message}\n${error.output ?? ''}\n${error.cause?.code ?? ''}`);
-  for (const line of own.length || error.output ? own : hintFor(recentOutput().slice(-4000))) logError(`\x1b[33m  ${line}\x1b[0m`);
+  return own.length || error.output ? own : hintFor(recentOutput().slice(-4000));
 }
 
 // ── 준비 검사 ───────────────────────────────────────────────
 export function assertNode() {
   const [major] = process.versions.node.split('.').map(Number);
   if (major < 22) throw new Error(`Node.js ${process.versions.node}은(는) 너무 옛 버전입니다. Node.js 22 이상(이 저장소는 24로 만든다)을 설치해 주세요.`);
-  log(`node: ${process.execPath} v${process.versions.node}`);
+  note(`node: ${process.execPath} v${process.versions.node}`);
 }
 
 // node_modules가 없거나, 패키지가 빠졌거나, package-lock.json과 판이 다르면(다른 브랜치에서 받은 뒤, 중간에 끊긴 설치) npm ci로 고친다.
@@ -254,22 +368,22 @@ export function dependencyProblem(root = sourceRoot) {
 export async function ensureDependencies({ force = process.env.CALFIF_FORCE_NPM_CI === '1' } = {}) {
   const problem = force ? 'CALFIF_FORCE_NPM_CI=1' : dependencyProblem();
   if (!problem) {
-    log('node_modules: 있음 (package-lock.json과 판이 맞음)');
+    note('node_modules: 있음 (package-lock.json과 판이 맞음)');
     return false;
   }
-  log(`의존성을 다시 설치합니다(${problem}). npm ci, 몇 분 걸릴 수 있습니다.`);
+  detail(`부품을 다시 받습니다(npm ci, 몇 분): ${problem}`);
   // npm ci는 node_modules를 지우고 다시 받는다. 백신이 잡은 파일 때문이면 다시 하고, 받는 중 끊기면 npm이 스스로 몇 번 다시 한다.
   await streamRetry('npm ci --no-audit --no-fund');
   const after = dependencyProblem();
   if (after) throw new Error(`npm ci 뒤에도 의존성이 맞지 않습니다(${after}). 위 출력의 오류를 확인해 주세요.`);
-  log('node_modules: 다시 설치함');
+  note('node_modules: 다시 설치함');
   return true;
 }
 
 // 빌드 도중 'Cannot find module'이 나오면 의존성이 깨진 것이다. 한 번 새로 설치하고 그 명령을 다시 하게 한다(streamRetry의 onFail).
 export const repairModulesOnce = async (error) => {
   if (!/Cannot find module|MODULE_NOT_FOUND|ERR_MODULE_NOT_FOUND/u.test(`${error.output ?? ''}${error.message}`)) return false;
-  log('빌드가 모듈을 찾지 못했어요. 의존성을 새로 설치하고 다시 해요.');
+  detail('빌드가 모듈을 찾지 못했어요. 부품을 새로 받고 다시 해요.');
   await ensureDependencies({ force: true });
   return true;
 };
@@ -296,7 +410,7 @@ export function assertEnvLocal() {
   // 앱에 실리면 안 되는 값(VITE_가 아닌 것)을 숨김 목록에 넣고, 꾸린 앱을 훑을 때 쓴다.
   const privateValues = Object.entries(values).filter(([k, v]) => !k.startsWith('VITE_') && v).map(([, v]) => v);
   for (const v of privateValues) addSecret(v);
-  log(`.env.local: 있음 (필수 ${REQUIRED_ENV.length}개 채워짐, 앱에 실리면 안 되는 값 ${privateValues.length}개는 꾸린 뒤 검사)`);
+  note(`.env.local: 있음 (필수 ${REQUIRED_ENV.length}개 채워짐, 앱에 실리면 안 되는 값 ${privateValues.length}개는 꾸린 뒤 검사)`);
   return { privateValues };
 }
 
@@ -316,7 +430,7 @@ export async function pullSource() {
 // 배포 저장소를 소스 옆(../CalendarFIF-Release)에 받아 두고 최신으로 맞춘다. 비어 있는 저장소도 받는다.
 export async function ensureReleaseRepository() {
   if (!existsSync(path.join(releaseRoot, '.git'))) {
-    log(`배포 저장소를 받습니다: ${releaseRoot}`);
+    detail(`배포 저장소를 받습니다: ${releaseRoot}`);
     mkdirSync(path.dirname(releaseRoot), { recursive: true });
     await withNetworkRetry('배포 저장소 받기', async () => {
       // 받다가 끊겨 반쯤 생긴 폴더가 있으면 지우고 다시 받는다.
@@ -336,7 +450,7 @@ export async function ensureReleaseRepository() {
     await runNet('배포 저장소 받기', 'git', ['fetch', 'origin', 'main'], { cwd: releaseRoot });
     run('git', ['checkout', '-B', 'main', 'origin/main'], { cwd: releaseRoot });
   } else {
-    log('배포 저장소가 비어 있습니다. 올릴 때 README와 체크섬으로 첫 커밋을 만듭니다.');
+    detail('배포 저장소가 비어 있습니다. 올릴 때 README와 체크섬으로 첫 커밋을 만듭니다.');
   }
   return remoteHasMain;
 }
@@ -346,7 +460,7 @@ export async function ensureReleaseRepository() {
 export function resolveToken() {
   const found = (from, token) => {
     addSecret(token);
-    log(`GitHub 토큰: ${from}에서 읽음`);
+    note(`GitHub 토큰: ${from}에서 읽음`);
     return token;
   };
   for (const name of ['GH_TOKEN', 'GITHUB_TOKEN']) if (process.env[name]?.trim()) return found(name, process.env[name].trim());
@@ -395,15 +509,15 @@ export async function uploadAssets({ token, version, notes, assets }) {
   if (!release && found.status !== 404) throw new Error(`GitHub 요청 실패 (${found.status}): 릴리스 ${tag} 확인`);
   if (!release) {
     release = await ask('POST', `${API}/repos/${RELEASE_REPOSITORY}/releases`, { body: { tag_name: tag, target_commitish: 'main', name: `CalendarFIF ${tag}`, body: notes } });
-    log(`릴리스 ${tag}를 만들었습니다.`);
-  } else log(`릴리스 ${tag}가 이미 있어 같은 이름의 자산만 바꿉니다.`);
+    note(`릴리스 ${tag}를 만들었습니다.`);
+  } else note(`릴리스 ${tag}가 이미 있어 같은 이름의 자산만 바꿉니다.`);
   const uploaded = [];
   for (const asset of assets) {
     const bytes = readFileSync(asset.path);
     const staging = `${asset.name}.uploading`;
     for (const e of release.assets ?? []) if (e.name === staging) await ask('DELETE', `${API}/repos/${RELEASE_REPOSITORY}/releases/assets/${e.id}`);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    log(`${asset.name} (${(bytes.length / 1048576).toFixed(1)} MiB)을 올립니다. 몇 분 걸릴 수 있습니다.`);
+    detail(`${tag}에 ${asset.name} (${(bytes.length / 1048576).toFixed(1)} MiB)을 올립니다. 몇 분 걸릴 수 있습니다.`);
     // 올리는 도중 끊기면 GitHub에 반쯤 올라간 임시 자산이 남는다. 다시 할 때마다 그것을 지우고 처음부터 올린다.
     const added = await withNetworkRetry(`${asset.name} 올리기`, async (attempt) => {
       if (attempt > 1) {
@@ -418,7 +532,7 @@ export async function uploadAssets({ token, version, notes, assets }) {
     if (!Number.isInteger(added?.id)) throw new Error(`올린 ${asset.name}의 자산 번호를 받지 못해 옛 파일을 그대로 둡니다.`);
     for (const e of release.assets ?? []) if (e.name === asset.name) await ask('DELETE', `${API}/repos/${RELEASE_REPOSITORY}/releases/assets/${e.id}`);
     await ask('PATCH', `${API}/repos/${RELEASE_REPOSITORY}/releases/assets/${added.id}`, { body: { name: asset.name } });
-    log(`올렸습니다: ${asset.name} ${bytes.length} byte, SHA256 ${sha256}`);
+    note(`올렸습니다: ${asset.name} ${bytes.length} byte, SHA256 ${sha256}`);
     uploaded.push({ name: asset.name, sha256, bytes: bytes.length });
   }
   return { tag, url: release.html_url, uploaded };
@@ -437,12 +551,12 @@ export async function commitReleaseRepository(message) {
   run('git', ['add', ...files], { cwd: releaseRoot });
   const staged = spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: releaseRoot });
   if (staged.status === 0) {
-    log('배포 저장소에 바뀐 것이 없습니다.');
+    note('배포 저장소에 바뀐 것이 없습니다.');
     return false;
   }
   run('git', ['commit', '-m', message], { cwd: releaseRoot });
   await runNet('배포 저장소 push', 'git', ['push', 'origin', 'HEAD:main'], { cwd: releaseRoot });
-  log('배포 저장소에 커밋하고 push했습니다.');
+  note('배포 저장소에 커밋하고 push했습니다.');
   return true;
 }
 
@@ -454,11 +568,11 @@ export async function verifyPublished(name, bytes) {
     try {
       a = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(60000) });
     } catch (error) {
-      log(`공개 주소 확인이 끊겼어요(${error.cause?.code ?? error.message}). 5초 뒤 다시 봐요.`);
+      detail(`공개 주소 확인이 끊겼어요(${error.cause?.code ?? error.message}). 5초 뒤 다시 봐요.`);
     }
     const size = Number(a?.headers.get('content-length'));
     if (a?.status === 200 && size === bytes) {
-      log(`공개 주소 확인: ${url} (${size} byte)`);
+      note(`공개 주소 확인: ${url} (${size} byte)`);
       return url;
     }
     await new Promise((r) => setTimeout(r, 5000));
@@ -484,7 +598,7 @@ export function assertNoPrivateValues(dir, privateValues) {
   };
   walk(dir);
   if (bad.length) throw new Error(`꾸린 앱에 공개되면 안 되는 값이나 파일이 들어 있어 올리지 않습니다:\n  ${[...new Set(bad)].slice(0, 20).join('\n  ')}`);
-  log(`비밀 검사: 꾸린 앱에서 .env 파일과 앱에 실리면 안 되는 값, 토큰을 찾지 못함 (${dir})`);
+  detail('비밀 검사 통과(.env 파일, 앱에 실리면 안 되는 값, 토큰 없음)');
 }
 
 export const version = () => JSON.parse(readFileSync(path.join(sourceRoot, 'package.json'), 'utf8')).version;

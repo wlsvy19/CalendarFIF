@@ -50,6 +50,7 @@ OS마다 `build-install`과 `deploy` 두 파일이 있다. GitFIFㆍrecordpetㆍ
 | `scripts\Windows-deploy.cmd` | 도구 확인(Node.js, git) → `main`이 깨끗한지 보고 `git pull --ff-only`(의존성이 바뀌었으면 `npm ci`) → GitHub 인증 확인 → 타입 검사와 단위 시험 → 꾸리기(`build\pack-out`) → 비밀 검사와 zip 압축(`build\pack-out`에서) → Release `v<버전>`에 `CalendarFIF-win32-x64.zip` 올리기 → 배포 저장소의 README와 `SHA256SUMS.txt` 커밋, 공개 주소 확인. 이 PC의 설치본은 지우지도, 바꾸지도, 켜거나 끄지도 않는다. |
 | `scripts/Mac-build-install.command`, `scripts/Mac-deploy.command` | PC 앱은 Windows 전용이라 맥에서는 환경 확인, 타입 검사, 단위 시험까지만 하고(deploy는 최신 소스 받기도) Windows에서 하라고 안내한다. |
 
+- 출력 꼴은 GitFIFㆍrecordpetㆍSweetChan과 같다(2026-12-16 오너 지시, 기준 SweetChan d5f4ca2): 맨 위에 제목, 소스, 설치 자리(deploy는 배포 저장소), `Build start: yyyy.MM.dd HH:mm:ss`. 단계마다 `[k/N] 단계 이름`(청록)과 그 아래 한두 줄. 끝에 `단계별 걸린 시간`(`3s`, `1m 2s` 꼴), `Build start`, `Build-install date`(deploy는 `Deploy date`), `Total time`, 그리고 성공(파랑)ㆍ실패(빨강) 띠 한 줄. 타입 검사ㆍ시험ㆍ`npm ci`ㆍ꾸리기 출력은 성공하면 숨기고(`타입 검사 통과`, `시험 N개 통과` 한 줄) 실패하면 실패 부분과 끝부분만 보인다. 숨긴 출력은 모두 `build\deploy-logs\`의 기록에 남고, 실패 띠에 그 경로가 나온다. 이 PC의 PC 앱 시험은 시간을 재는 것이 바쁠 때 가끔 실패해 시험은 한 번 더 돌린다.
 - 한 단계라도 실패하면 그 자리에서 멈추고 뒤의 단계는 하지 않는다. 그래서 검사에 실패하거나 켜지지 않는 앱은 설치된 것으로 알리지 않고, 검사에 실패한 앱은 올라가지 않는다. 새 앱이 켜진 뒤 꺼지면 실패로 알린다.
 - 켜져 있는 앱을 끄는 것은 build-install의 "이 PC에 설치" 단계뿐이고 검사와 꾸리기가 모두 끝난 뒤다. 그 앞의 단계(도구 확인, `npm ci`, 시험)는 앱을 끄지도 켜지도 않는다. 바꿔 넣다가 실패하면 그 자리에 남은 앱을 다시 켜 두고 멈춘다(꺼 둔 채로 두지 않는다).
 - CalendarFIF는 한 번에 하나만 뜬다. build-install은 다른 폴더의 CalendarFIF가 켜져 있으면 새로 설치한 앱이 켜지지 않으므로 처음 단계에서 그 경로를 알리고 멈춘다(그 앱은 끄지 않는다).

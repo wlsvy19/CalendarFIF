@@ -30,8 +30,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   RELEASE_REPOSITORY, acquireLocks, assertCleanSource, assertDiskSpace, assertEnvLocal, ensureDependencies, assertNode, assertNoPrivateValues,
-  commitReleaseRepository, ensureReleaseRepository, log, logError, mergeChecksums, printFailure, pullSource, releaseLocks, releaseRoot,
-  repairModulesOnce, reportTiming, resolveToken, run, sleep, sourceRoot, startLog, step, stream, streamRetry, uploadAssets, verifyPublished, version,
+  commitReleaseRepository, detail, ensureReleaseRepository, finish, mergeChecksums, note, printHeader, pullSource, releaseLocks, releaseRoot,
+  repairModulesOnce, resolveToken, run, runChecks, sleep, sourceRoot, startLog, step, streamRetry, uploadAssets, verifyPublished, version,
 } from './common.mjs';
 import { releaseNotes, releaseReadme } from './text.mjs';
 
@@ -73,12 +73,12 @@ function restoreRunEntries(before) {
   for (const [name, value] of Object.entries(before))
     if (now[name] !== value) {
       spawnSync('reg', ['add', RUN_KEY, '/v', name, '/t', 'REG_SZ', '/d', value, '/f'], { encoding: 'utf8' });
-      log(`Windows 시작 프로그램을 원래 값으로 되돌렸습니다: ${name} = ${value}`);
+      detail(`Windows 시작 프로그램을 원래 값으로 되돌렸습니다: ${name} = ${value}`);
     }
   for (const name of Object.keys(now))
     if (!(name in before)) {
       spawnSync('reg', ['delete', RUN_KEY, '/v', name, '/f'], { encoding: 'utf8' });
-      log(`이번에 생긴 Windows 시작 프로그램 값을 지웠습니다: ${name}`);
+      detail(`이번에 생긴 Windows 시작 프로그램 값을 지웠습니다: ${name}`);
     }
 }
 
@@ -117,10 +117,10 @@ function otherRunningPaths(exe) {
 async function stopInstalledApp() {
   const pids = pidsAt(appExe);
   if (!pids.length) {
-    log('켜져 있는 CalendarFIF가 없습니다.');
+    note('켜져 있는 CalendarFIF가 없습니다.');
     return;
   }
-  log(`켜져 있는 CalendarFIF(프로세스 ${pids.join(', ')})를 끕니다.`);
+  detail(`켜져 있던 CalendarFIF(프로세스 ${pids.join(', ')})를 껐습니다.`);
   for (const pid of pids) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { encoding: 'utf8' });
   for (let i = 0; i < 50 && pidsAt(appExe).length; i++) await sleep(200);
   if (pidsAt(appExe).length) throw new Error('CalendarFIF가 꺼지지 않았습니다. 트레이에서 앱을 끈 뒤 다시 눌러 주세요.');
@@ -147,7 +147,9 @@ async function startInstalledApp() {
       throw new Error(`새 앱이 켜진 뒤 바로 꺼졌습니다.${why}`);
     }
   }
-  log(`앱이 켜져 있습니다(12초 뒤 확인, 프로세스 ${pidsAt(appExe).join(', ')}): ${appExe}`);
+  const alive = pidsAt(appExe);
+  detail(`켜져 있음(12초 뒤 확인, 프로세스 ${alive.length}개, 작업 폴더 = 설치 폴더)`);
+  note(`프로세스: ${alive.join(', ')}`);
 }
 
 // 쓰던 앱으로 되돌린다: 새 앱을 끄고, build\pack-replaced의 사본을 설치 자리에 다시 넣는다. 사본이 없으면(처음 설치였거나
@@ -163,7 +165,7 @@ async function rollbackInstall() {
   }
   mkdirSync(installRoot, { recursive: true });
   await moveRetry(backupDir, appDir);
-  log(`쓰던 앱으로 되돌렸습니다: ${appExe}`);
+  detail(`쓰던 앱으로 되돌렸습니다: ${appExe}`);
   rmSync(path.join(sourceRoot, 'build', 'pack-failed'), { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   return true;
 }
@@ -174,42 +176,43 @@ async function installAndStart(nextStep) {
   rmSync(backupDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   const wasRunning = pidsAt(appExe).length > 0;
   const runBefore = readRunEntries();
-  log(`설치 자리: ${appDir} (${existsSync(appExe) ? (wasRunning ? '설치됨, 켜져 있음' : '설치됨, 꺼져 있음') : '설치되어 있지 않음'})`);
+  note(`설치 자리: ${appDir} (${existsSync(appExe) ? (wasRunning ? '설치됨, 켜져 있음' : '설치됨, 꺼져 있음') : '설치되어 있지 않음'})`);
   try {
     await stopInstalledApp();
     failAt('install');
     await streamRetry('npx tsx scripts/pack-desktop.ts --install', { env: { ...process.env, CALFIF_KEEP_REPLACED: '1' } });
+    detail(`바꿔 넣음: ${appDir}`);
     nextStep();
     await startInstalledApp();
   } catch (error) {
-    logError(`\x1b[33m설치가 끝나지 않아 원래대로 돌려놓습니다.\x1b[0m`);
+    detail(`\x1b[33m설치가 끝나지 않아 원래대로 돌려놓습니다.\x1b[0m`);
     try {
       const restored = await rollbackInstall();
-      if (!restored) log('되돌릴 사본이 없어(처음 설치였거나 바꿔 넣기 전에 멈춤) 설치 자리는 그대로 둡니다.');
+      if (!restored) detail('되돌릴 사본이 없어(처음 설치였거나 바꿔 넣기 전에 멈춤) 설치 자리는 그대로 둡니다.');
       if (wasRunning && existsSync(appExe)) {
         if (process.env.CALFIF_FAIL_AT === 'start') delete process.env.CALFIF_FAIL_AT; // 흉내는 새 앱에만
-        log('끄기 전에 켜져 있던 앱을 다시 켭니다(작업 폴더 = 설치 폴더).');
+        detail('끄기 전에 켜져 있던 앱을 다시 켭니다(작업 폴더 = 설치 폴더).');
         await startInstalledApp();
       }
     } catch (again) {
-      logError(`되돌리거나 다시 켜지 못했습니다: ${again.message}`);
+      detail(`\x1b[31m되돌리거나 다시 켜지 못했습니다: ${again.message}\x1b[0m`);
     }
     restoreRunEntries(runBefore);
     throw error;
   }
   rmSync(backupDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   const runAfter = readRunEntries();
-  if (runAfter) log(`Windows 시작 프로그램: ${Object.values(runAfter).join(', ') || '(없음)'}`);
+  if (runAfter) note(`Windows 시작 프로그램: ${Object.values(runAfter).join(', ') || '(없음)'}`);
 }
 
 const startedAt = Date.now();
+const label = deploying ? 'Deploy' : 'Build-install';
 const logPath = startLog(deploying ? 'windows-deploy' : 'windows-build-install');
+let outcome = deploying ? '공개 저장소(CalendarFIF-Release)에 올렸습니다. 이 PC의 설치본은 그대로입니다.' : '새 CalendarFIF를 설치해 켰습니다.';
 try {
-  log(`CalendarFIF Windows ${deploying ? 'deploy (Release에 올리기만, 이 PC의 설치본은 건드리지 않음)' : 'build-install (이 PC에만, Release에는 올리지 않음)'}`);
-  log(`소스: ${sourceRoot}`);
-  if (deploying) log(`배포 저장소: ${releaseRoot} (https://github.com/${RELEASE_REPOSITORY})`);
-  else log(`설치 자리: ${appDir}`);
-  log(`로그: ${logPath}`);
+  printHeader(`CalendarFIF Windows ${deploying ? 'deploy (Release에 올리기만, 이 PC의 설치본은 건드리지 않음)' : 'build-install (이 PC에만, Release에는 올리지 않음)'}`, startedAt,
+    [deploying ? `배포 저장소: ${releaseRoot}` : `설치 자리: ${appDir}`]);
+  note(`로그: ${logPath}`);
   // 같은 저장소(build-install은 같은 설치 자리, deploy는 같은 배포 저장소도)의 다른 실행이 끝나길 기다린다.
   await acquireLocks([sourceRoot, deploying ? releaseRoot : installRoot], deploying ? 'deploy' : 'build-install');
   let n = 0;
@@ -225,6 +228,7 @@ try {
   }
   const { privateValues } = assertEnvLocal();
   await ensureDependencies();
+  detail(`Node ${process.versions.node}, .env.local 있음, 부품 맞음`);
 
   let commit = null;
   let releaseHasMain = false;
@@ -233,20 +237,18 @@ try {
     step(++n, TOTAL, '저장소 상태 확인과 최신 소스 받기');
     assertCleanSource();
     commit = await pullSource();
-    log(`소스: main ${commit}`);
     await ensureDependencies(); // 받은 소스에서 의존성이 바뀌었으면 다시 설치한다
     releaseHasMain = await ensureReleaseRepository();
+    detail(`main ${commit}`);
 
     step(++n, TOTAL, 'GitHub 인증 확인');
     token = resolveToken();
+    detail('토큰 있음');
   }
   const ver = version();
-  log(`버전: ${ver}`);
 
   step(++n, TOTAL, '소스 검사 (타입 검사, 단위 시험)');
-  await stream('npx tsc --noEmit');
-  // 이 PC가 바쁘면 기본 병렬에서 5초 제한에 걸리는 시험이 있어 일꾼 수를 줄인다(CLAUDE.md).
-  await stream('npx vitest run --project unit --project dom --maxWorkers=4');
+  await runChecks();
 
   step(++n, TOTAL, 'PC 앱 꾸리기');
   const buildStartedAt = Date.now();
@@ -256,6 +258,7 @@ try {
   const packedMain = path.join(packedDir, 'resources', 'app', 'desktop', 'main.cjs');
   if (!existsSync(packedMain) || statSync(packedMain).mtimeMs < buildStartedAt)
     throw new Error('이번 빌드가 앱을 새로 꾸리지 못했습니다. 위 빌드 출력의 오류를 확인해 주세요. 옛 앱을 설치하거나 올리지 않고 멈춥니다.');
+  detail(`CalendarFIF ${ver}: ${path.relative(sourceRoot, packedDir)}`);
 
   if (!deploying) {
     step(++n, TOTAL, '이 PC에 설치 (기존 설치본을 지우고 바꿔 넣기)');
@@ -267,41 +270,35 @@ try {
     rmSync(zipPath, { force: true });
     // Windows에 든 tar(bsdtar)로 zip을 만든다. Compress-Archive보다 훨씬 빠르다. zip 안의 맨 위 폴더는 CalendarFIF-win32-x64다.
     run(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-c', '-f', zipPath, '-C', packOut, APP_DIR]);
-    log(`압축: ${zipPath} (${(statSync(zipPath).size / 1048576).toFixed(1)} MiB)`);
+    detail(`압축: ${path.relative(sourceRoot, zipPath)} (${(statSync(zipPath).size / 1048576).toFixed(1)} MiB)`);
     if (process.env.CALFIF_DEPLOY_DRY_RUN === '1') {
-      log('\x1b[33m시험(CALFIF_DEPLOY_DRY_RUN=1): 올리기 직전에서 멈춥니다. Release와 배포 저장소는 바꾸지 않았습니다.\x1b[0m');
-      process.exitCode = 0;
-      throw Object.assign(new Error('dry-run'), { dryRun: true });
-    }
+      outcome = '시험(CALFIF_DEPLOY_DRY_RUN=1): 올리기 직전에서 멈췄습니다. Release와 배포 저장소는 바꾸지 않았습니다.';
+    } else {
+      step(++n, TOTAL, 'GitHub Release에 올리기');
+      if (!releaseHasMain) {
+        // 비어 있는 저장소에는 릴리스(태그)를 만들 수 없어 README로 첫 커밋을 먼저 올린다.
+        writeFileSync(path.join(releaseRoot, 'README.md'), releaseReadme(ver));
+        await commitReleaseRepository('처음 만듦: README');
+      }
+      const result = await uploadAssets({
+        token, version: ver, notes: releaseNotes(ver),
+        assets: [{ name: ASSET, path: zipPath, contentType: 'application/zip' }],
+      });
 
-    step(++n, TOTAL, 'GitHub Release에 올리기');
-    if (!releaseHasMain) {
-      // 비어 있는 저장소에는 릴리스(태그)를 만들 수 없어 README로 첫 커밋을 먼저 올린다.
+      step(++n, TOTAL, '배포 저장소 갱신과 공개 주소 확인');
+      const sumsPath = path.join(releaseRoot, 'SHA256SUMS.txt');
+      writeFileSync(sumsPath, mergeChecksums(existsSync(sumsPath) ? readFileSync(sumsPath, 'utf8') : '', result.uploaded));
       writeFileSync(path.join(releaseRoot, 'README.md'), releaseReadme(ver));
-      await commitReleaseRepository('처음 만듦: README');
+      await commitReleaseRepository(`배포: Windows ${result.tag} (소스 ${commit})`);
+      const url = await verifyPublished(ASSET, result.uploaded[0].bytes);
+      detail(`릴리스: ${result.url}`);
+      detail(`내려받기: ${url}`);
+      outcome = `CalendarFIF ${result.tag}를 공개 저장소(CalendarFIF-Release)에 올렸습니다. 이 PC의 설치본은 그대로입니다.`;
     }
-    const result = await uploadAssets({
-      token, version: ver, notes: releaseNotes(ver),
-      assets: [{ name: ASSET, path: zipPath, contentType: 'application/zip' }],
-    });
-
-    step(++n, TOTAL, '배포 저장소 갱신과 공개 주소 확인');
-    const sumsPath = path.join(releaseRoot, 'SHA256SUMS.txt');
-    writeFileSync(sumsPath, mergeChecksums(existsSync(sumsPath) ? readFileSync(sumsPath, 'utf8') : '', result.uploaded));
-    writeFileSync(path.join(releaseRoot, 'README.md'), releaseReadme(ver));
-    await commitReleaseRepository(`배포: Windows ${result.tag} (소스 ${commit})`);
-    const url = await verifyPublished(ASSET, result.uploaded[0].bytes);
-    log('');
-    log(`릴리스: ${result.url}`);
-    log(`내려받기: ${url}`);
-    log('이 PC의 설치본(release\\CalendarFIF-win32-x64)은 건드리지 않았습니다. 이 PC에 설치하려면 scripts\\Windows-build-install.cmd를 씁니다.');
   }
+  finish(null, startedAt, { label, success: outcome });
 } catch (error) {
-  if (!error.dryRun) {
-    printFailure(error);
-    process.exitCode = 1;
-  }
+  finish(error, startedAt, { label });
 } finally {
   releaseLocks();
-  reportTiming(startedAt);
 }

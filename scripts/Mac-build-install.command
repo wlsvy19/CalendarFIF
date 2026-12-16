@@ -6,31 +6,21 @@
 set -u
 cd -- "$(dirname -- "$0")/.." || exit 1
 
-echo "CalendarFIF macOS build-install"
-echo "소스: $PWD"
-echo
-echo "PC 앱은 Windows 전용입니다. 이 맥에서는 검사까지만 하고 설치는 하지 않습니다."
-echo
-
 # Node.js(.nvmrc의 버전)을 먼저 검사하고 없거나 낮을 때만 설치한다(scripts/deploy/ensure-tools.sh).
 . "scripts/deploy/ensure-tools.sh"
 if ensure_tools; then
+  MJS_RAN=1
   node "scripts/deploy/mac.mjs"
   EXIT_CODE=$?
 else
   EXIT_CODE=1
 fi
 
-echo
-# 마지막 결과를 색으로 보인다: 성공은 파란색, 실패는 빨간색.
-if [ "$EXIT_CODE" -eq 0 ]; then
-  printf '\033[94m==============================\033[0m\n'
-  printf '\033[94mSUCCESS: 검사를 마쳤습니다. 설치는 Windows에서 합니다.\033[0m\n'
-  printf '\033[94m==============================\033[0m\n'
-else
-  printf '\033[91m==============================\033[0m\n'
-  printf '\033[91mFAIL (종료 코드 %s). 위의 메시지를 확인해 주세요.\033[0m\n' "$EXIT_CODE"
-  printf '\033[91m==============================\033[0m\n'
+# 단계, 단계별 걸린 시간, 성공 ㆍ 실패 띠는 mac.mjs가 찍는다. 도구를 준비하지 못했을 때만 여기서 실패 띠를 찍는다.
+if [ "$EXIT_CODE" -ne 0 ] && [ -z "${MJS_RAN:-}" ]; then
+  printf '\033[1;31m==============================\033[0m\n'
+  printf '\033[1;31m실패: 도구(Node.js ㆍ git)를 준비하지 못했습니다. 위 안내를 확인해 주세요.\033[0m\n'
+  printf '\033[1;31m==============================\033[0m\n'
 fi
 
 if [[ -t 0 ]]; then
