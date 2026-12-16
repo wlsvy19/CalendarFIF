@@ -71,8 +71,15 @@ function removeOldReleases(keep: string): void {
 }
 
 // 켜진 것이 없으면 Get-Process가 (조용히) 실패해 종료 코드가 1이 되므로 끝에 exit 0을 둔다. 그러지 않으면 "확인하지 못했다"로 멈춘다.
-const runningApps = () =>
-  spawnSync('powershell', ['-NoProfile', '-Command', "Get-Process CalendarFIF -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Path) { $_.Path } else { '?' } }; exit 0"], { encoding: 'utf8', timeout: 30000 });
+// PC가 바쁘면(백신 검사, 빌드 직후) PowerShell이 늦게 떠 시간 초과가 날 수 있어 세 번까지 다시 한다(2026-12-16).
+const runningApps = () => {
+  const probe = () =>
+    spawnSync('powershell', ['-NoProfile', '-Command', "Get-Process CalendarFIF -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Path) { $_.Path } else { '?' } }; exit 0"], { encoding: 'utf8', timeout: 60000 });
+  let r = probe();
+  for (let i = 1; i < 3 && (r.error || r.status !== 0); i += 1)
+    r = probe();
+  return r;
+};
 
 // 막 만든 파일을 백신이 잠깐 쥐고 있으면 폴더 옮기기가 실패할 수 있어 몇 번 다시 한다.
 function renameRetry(from: string, to: string): void {
@@ -166,6 +173,9 @@ if (hasTopLevelKoffiRequire(readFileSync(resolve(root, 'build/desktop/main.cjs')
 const stage = resolve(root, 'build/pack-stage');
 removeDir(stage);
 mkdirSync(stage, { recursive: true });
+// 이번 꾸리기의 빌드 번호(scripts/deploy/windows.mjs가 CALFIF_BUILD_ID로 넘긴다). 꾸린 앱의 resources/app/build-id.txt가 되고,
+// 스크립트는 파일 시각이 아니라 이 값으로 「이번에 꾸린 앱」인지 확인한다.
+if (process.env.CALFIF_BUILD_ID) writeFileSync(resolve(stage, 'build-id.txt'), `${process.env.CALFIF_BUILD_ID}\n`);
 writeFileSync(resolve(stage, 'package.json'), JSON.stringify(stageManifest(readJson('package.json'), readJson('node_modules/koffi/package.json').version), null, 2));
 cpSync(resolve(root, 'build/desktop'), resolve(stage, 'desktop'), { recursive: true });
 cpSync(rendererDir, resolve(stage, 'dist-desktop'), { recursive: true });

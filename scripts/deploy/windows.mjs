@@ -25,6 +25,7 @@
 // 시험용 환경 변수: CALFIF_FAIL_AT=install|start(그 단계에서 실패를 흉내), CALFIF_DEPLOY_DRY_RUN=1(deploy를 올리기 직전에서 멈춤),
 // CALFIF_EMU=1(켜는 앱이 에뮬레이터 프로필을 써서 이 PC의 실제 CalendarFIF와 겹치지 않는다. 가짜 설치 자리로 시험할 때).
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -56,15 +57,37 @@ const failAt = (stage) => {
   if (process.env.CALFIF_FAIL_AT === stage) throw new Error(`시험: '${stage}' 단계에서 실패를 흉내 냈습니다(CALFIF_FAIL_AT).`);
 };
 
+// PowerShell로 프로세스 ㆍ 레지스트리를 읽는다. PC가 바쁘면(백신 검사, 빌드 직후) PowerShell이 늦게 떠 시간 초과가 날 수 있어
+// 세 번까지 다시 하고, 그래도 안 되면 null을 돌려준다(2026-12-16).
+function powershellOut(command, env = process.env) {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const out = spawnSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8', env, timeout: 60000 });
+    if (!out.error && out.status === 0 && out.stdout !== null) return out.stdout;
+  }
+  return null;
+}
+
+// 이번 실행이 꾸린 앱인지 가리는 표(빌드 번호). 꾸린 앱의 resources\app\build-id.txt에 들어간다(scripts/pack-desktop.ts).
+// 시각 비교(파일 수정 시각 >= 빌드 시작)로 가리지 않는다: 시계가 바뀌거나 도구가 시각을 보존하면 틀린다(2026-12-16, SweetChan에서
+// 「이번 빌드가 만든 설치 파일을 찾지 못했습니다」로 깨진 것과 같은 종류). 꾸린 뒤, 설치한 뒤, 압축한 뒤에 이 값이 맞는지 본다.
+const buildId = `${new Date().toISOString().replace(/[-:.TZ]/g, '')}-${process.pid}-${randomBytes(4).toString('hex')}`;
+const BUILD_ID_FILE = path.join('resources', 'app', 'build-id.txt');
+const readBuildId = (dir) => {
+  try {
+    return readFileSync(path.join(dir, BUILD_ID_FILE), 'utf8').trim();
+  } catch {
+    return null;
+  }
+};
+
 // Windows 시작 프로그램(HKCU Run)에서 CalendarFIF.exe를 가리키는 값들. 되돌릴 때 쓴다.
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 function readRunEntries() {
-  const out = spawnSync('powershell', ['-NoProfile', '-Command',
+  const out = powershellOut(
     "$r = Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -ErrorAction SilentlyContinue; " +
-    "if ($r) { $r.PSObject.Properties | Where-Object { $_.Value -is [string] -and $_.Value -like '*CalendarFIF.exe*' } | ForEach-Object { $_.Name + [char]9 + $_.Value } }; exit 0"],
-  { encoding: 'utf8', timeout: 30000 });
-  if (out.status !== 0) return null;
-  return Object.fromEntries(out.stdout.split(/\r?\n/).filter((l) => l.includes('\t')).map((l) => l.split('\t')));
+    "if ($r) { $r.PSObject.Properties | Where-Object { $_.Value -is [string] -and $_.Value -like '*CalendarFIF.exe*' } | ForEach-Object { $_.Name + [char]9 + $_.Value } }; exit 0");
+  if (out === null) return null;
+  return Object.fromEntries(out.split(/\r?\n/).filter((l) => l.includes('\t')).map((l) => l.split('\t')));
 }
 function restoreRunEntries(before) {
   if (!before) return;
@@ -97,21 +120,21 @@ async function moveRetry(from, to) {
 
 // 이 자리(release\CalendarFIF-win32-x64\CalendarFIF.exe)에서 도는 프로세스 번호들. 경로는 환경 변수로 넘겨 따옴표 문제를 피한다.
 function pidsAt(exe) {
-  const out = spawnSync('powershell', ['-NoProfile', '-Command',
-    "Get-Process CalendarFIF -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:CALFIF_EXE } | ForEach-Object { $_.Id }; exit 0"],
-  { encoding: 'utf8', env: { ...process.env, CALFIF_EXE: exe }, timeout: 30000 });
-  if (out.status !== 0) throw new Error('실행 중인 CalendarFIF를 확인하지 못했습니다.');
-  return out.stdout.split(/\s+/).filter(Boolean).map(Number);
+  const out = powershellOut(
+    "Get-Process CalendarFIF -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:CALFIF_EXE } | ForEach-Object { $_.Id }; exit 0",
+    { ...process.env, CALFIF_EXE: exe });
+  if (out === null) throw new Error('실행 중인 CalendarFIF를 확인하지 못했습니다.');
+  return out.split(/\s+/).filter(Boolean).map(Number);
 }
 
 // 다른 자리(다른 폴더의 설치본)에서 도는 CalendarFIF. 앱은 한 번에 하나만 뜨므로(single instance) 이것이 켜져 있으면
 // 새로 설치한 앱이 켜지자마자 스스로 꺼진다. 오래 걸리는 빌드 전에 알리고 멈춘다. 그 앱은 끄지 않는다.
 function otherRunningPaths(exe) {
-  const out = spawnSync('powershell', ['-NoProfile', '-Command',
-    "Get-Process CalendarFIF -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -ne $env:CALFIF_EXE } | ForEach-Object { $_.Path } | Sort-Object -Unique; exit 0"],
-  { encoding: 'utf8', env: { ...process.env, CALFIF_EXE: exe }, timeout: 30000 });
-  if (out.status !== 0) throw new Error('실행 중인 CalendarFIF를 확인하지 못했습니다.');
-  return out.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const out = powershellOut(
+    "Get-Process CalendarFIF -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -ne $env:CALFIF_EXE } | ForEach-Object { $_.Path } | Sort-Object -Unique; exit 0",
+    { ...process.env, CALFIF_EXE: exe });
+  if (out === null) throw new Error('실행 중인 CalendarFIF를 확인하지 못했습니다.');
+  return out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 
 async function stopInstalledApp() {
@@ -130,7 +153,7 @@ async function startInstalledApp() {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE; // 빈 값이어도 Electron이 Node로 돌아 창 없이 끝난다.
   // 이 스크립트만 쓰는 값은 앱에 넘기지 않는다(CALFIF_EMU는 시험 실행에서 일부러 넘긴다).
-  for (const k of ['CALFIF_FAIL_AT', 'CALFIF_KEEP_REPLACED', 'CALFIF_DEPLOY_DRY_RUN', 'CALFIF_INSTALL_ROOT', 'CALFIF_NO_PAUSE', 'CALFIF_FORCE_NPM_CI']) delete env[k];
+  for (const k of ['CALFIF_BUILD_ID', 'CALFIF_FAIL_AT', 'CALFIF_KEEP_REPLACED', 'CALFIF_DEPLOY_DRY_RUN', 'CALFIF_INSTALL_ROOT', 'CALFIF_NO_PAUSE', 'CALFIF_FORCE_NPM_CI']) delete env[k];
   // Start-Process(ShellExecute)로 띄운다. Node의 spawn은 Windows에서 이 스크립트의 출력 핸들을 앱에 물려주어,
   // 출력을 받아 가는 쪽(자동 설치를 부른 도구, 파이프)이 앱이 꺼질 때까지 끝나지 않았다.
   const started = spawnSync('powershell', ['-NoProfile', '-Command', 'Start-Process -FilePath $env:CALFIF_EXE -WorkingDirectory $env:CALFIF_DIR'],
@@ -181,6 +204,8 @@ async function installAndStart(nextStep) {
     await stopInstalledApp();
     failAt('install');
     await streamRetry('npx tsx scripts/pack-desktop.ts --install', { env: { ...process.env, CALFIF_KEEP_REPLACED: '1' } });
+    // 설치 자리에 들어간 것이 이번에 꾸린 앱인지 빌드 번호로 본다(옛 앱이 남았거나 다른 실행의 앱이 들어갔으면 멈추고 되돌린다).
+    if (readBuildId(appDir) !== buildId) throw new Error(`설치 자리의 앱이 이번에 꾸린 앱이 아닙니다(빌드 번호가 다릅니다): ${appDir}`);
     detail(`바꿔 넣음: ${appDir}`);
     nextStep();
     await startInstalledApp();
@@ -251,12 +276,13 @@ try {
   await runChecks();
 
   step(++n, TOTAL, 'PC 앱 꾸리기');
-  const buildStartedAt = Date.now();
   // build\pack-out에만 꾸린다. release\CalendarFIF-win32-x64(이 PC의 설치본)는 건드리지 않는다.
   // 백신이 파일을 잡아 난 실패는 다시 하고, 모듈을 못 찾으면 의존성을 새로 설치하고 다시 한다.
-  await streamRetry('npx tsx scripts/pack-desktop.ts --no-install', { onFail: repairModulesOnce });
+  // 꾸리기(@electron/packager)는 이 프로세스 안에서 끝까지 기다린다(Windows에서는 자식 프로세스를 띄우지 않는다. 아이콘도 JS로 고친다).
+  // stream은 자식 ㆍ 손자가 출력 관을 모두 닫을 때(close)까지 기다린다. 그래도 끝난 뒤 결과는 빌드 번호로 확인한다.
+  await streamRetry('npx tsx scripts/pack-desktop.ts --no-install', { onFail: repairModulesOnce, env: { ...process.env, CALFIF_BUILD_ID: buildId } });
   const packedMain = path.join(packedDir, 'resources', 'app', 'desktop', 'main.cjs');
-  if (!existsSync(packedMain) || statSync(packedMain).mtimeMs < buildStartedAt)
+  if (!existsSync(packedMain) || !existsSync(path.join(packedDir, 'CalendarFIF.exe')) || readBuildId(packedDir) !== buildId)
     throw new Error('이번 빌드가 앱을 새로 꾸리지 못했습니다. 위 빌드 출력의 오류를 확인해 주세요. 옛 앱을 설치하거나 올리지 않고 멈춥니다.');
   detail(`CalendarFIF ${ver}: ${path.relative(sourceRoot, packedDir)}`);
 
@@ -267,9 +293,13 @@ try {
     step(++n, TOTAL, '비밀 검사와 압축');
     assertNoPrivateValues(packedDir, privateValues);
     mkdirSync(path.dirname(zipPath), { recursive: true });
-    rmSync(zipPath, { force: true });
+    rmSync(zipPath, { force: true, maxRetries: 10, retryDelay: 500 });
     // Windows에 든 tar(bsdtar)로 zip을 만든다. Compress-Archive보다 훨씬 빠르다. zip 안의 맨 위 폴더는 CalendarFIF-win32-x64다.
-    run(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-c', '-f', zipPath, '-C', packOut, APP_DIR]);
+    const tarExe = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
+    run(tarExe, ['-a', '-c', '-f', zipPath, '-C', packOut, APP_DIR]);
+    // 압축한 것이 이번 빌드인지 zip 안의 빌드 번호를 꺼내 본다(tar는 끝까지 기다리는 spawnSync로 돈다).
+    const inZip = spawnSync(tarExe, ['-x', '-O', '-f', zipPath, `${APP_DIR}/${BUILD_ID_FILE.split(path.sep).join('/')}`], { encoding: 'utf8', timeout: 300000 });
+    if (inZip.status !== 0 || inZip.stdout.trim() !== buildId) throw new Error(`압축한 zip이 이번에 꾸린 앱이 아닙니다(빌드 번호가 다릅니다): ${zipPath}`);
     detail(`압축: ${path.relative(sourceRoot, zipPath)} (${(statSync(zipPath).size / 1048576).toFixed(1)} MiB)`);
     if (process.env.CALFIF_DEPLOY_DRY_RUN === '1') {
       outcome = '시험(CALFIF_DEPLOY_DRY_RUN=1): 올리기 직전에서 멈췄습니다. Release와 배포 저장소는 바꾸지 않았습니다.';
