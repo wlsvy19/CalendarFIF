@@ -118,11 +118,16 @@ async function moveRetry(from, to) {
   }
 }
 
-// 이 자리(release\CalendarFIF-win32-x64\CalendarFIF.exe)에서 도는 프로세스 번호들. 경로는 환경 변수로 넘겨 따옴표 문제를 피한다.
+// 실행 중인 CalendarFIF.exe를 경로와 함께 읽는 PowerShell 머리. Get-Process의 Path는 막 만들어져 멈춰 있는(아직 시작하지 않은)
+// 프로세스에서 비어 나온다(2026-12-16 오너 원본 폴더: 앱을 끄는 사이 옛 앱이 네트워크 서비스 자식을 다시 띄웠고, 부모가 죽어 그 자식이
+// 멈춘 채 남아 경로를 읽지 못해 설치가 멈췄다). 그래서 Win32_Process의 ExecutablePath를 보고, 비었으면 명령줄의 첫 낱말에서 경로를 읽는다.
+// 경로는 환경 변수(CALFIF_EXE)로 넘겨 따옴표 문제를 피한다.
+const CALFIF_PROCS_PS = String.raw`$exe = $env:CALFIF_EXE; function Get-CalfifProcs { Get-CimInstance Win32_Process -Filter "Name='CalendarFIF.exe'" -ErrorAction SilentlyContinue | ForEach-Object { $p = $_.ExecutablePath; if (-not $p -and $_.CommandLine -match '^\s*"([^"]+)"') { $p = $Matches[1] } elseif (-not $p -and $_.CommandLine -match '^\s*(\S+)') { $p = $Matches[1] }; [pscustomobject]@{ Id = [int]$_.ProcessId; Parent = [int]$_.ParentProcessId; Path = [string]$p } } }; `;
+const calfifPs = (body, exe) => powershellOut(CALFIF_PROCS_PS + body, { ...process.env, CALFIF_EXE: exe });
+
+// 이 자리(release\CalendarFIF-win32-x64\CalendarFIF.exe)에서 도는 프로세스 번호들.
 function pidsAt(exe) {
-  const out = powershellOut(
-    "Get-Process CalendarFIF -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:CALFIF_EXE } | ForEach-Object { $_.Id }; exit 0",
-    { ...process.env, CALFIF_EXE: exe });
+  const out = calfifPs('Get-CalfifProcs | Where-Object { $_.Path -eq $exe } | ForEach-Object { $_.Id }; exit 0', exe);
   if (out === null) throw new Error('실행 중인 CalendarFIF를 확인하지 못했습니다.');
   return out.split(/\s+/).filter(Boolean).map(Number);
 }
@@ -130,20 +135,20 @@ function pidsAt(exe) {
 // 다른 자리(다른 폴더의 설치본)에서 도는 CalendarFIF. 앱은 한 번에 하나만 뜨므로(single instance) 이것이 켜져 있으면
 // 새로 설치한 앱이 켜지자마자 스스로 꺼진다. 오래 걸리는 빌드 전에 알리고 멈춘다. 그 앱은 끄지 않는다.
 function otherRunningPaths(exe) {
-  const out = powershellOut(
-    "Get-Process CalendarFIF -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path -ne $env:CALFIF_EXE } | ForEach-Object { $_.Path } | Sort-Object -Unique; exit 0",
-    { ...process.env, CALFIF_EXE: exe });
+  const out = calfifPs('Get-CalfifProcs | Where-Object { $_.Path -and $_.Path -ne $exe } | ForEach-Object { $_.Path } | Sort-Object -Unique; exit 0', exe);
   if (out === null) throw new Error('실행 중인 CalendarFIF를 확인하지 못했습니다.');
   return out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 
-// 이 자리의 CalendarFIF.exe만 끈다(Electron의 자식 프로세스도 모두 같은 실행 파일이라 함께 잡힌다). 끄는 순간에 경로를 다시 보고
-// 프로세스 번호로만 끈다. taskkill /T(프로세스 트리)는 쓰지 않는다: 부모 프로세스 번호가 재사용되면 앱과 상관없는 프로세스가
-// 「자식」으로 잡혀 함께 꺼진다(2026-12-16 실사용 확인에서 연달아 누른 build-install의 앞 창이 뒤 실행이 앱을 끌 때 같이 닫혔다).
+// 이 자리의 CalendarFIF.exe만 끈다. 끌 때마다 경로를 다시 읽고 프로세스 번호로만 끈다.
+// - taskkill /T(프로세스 트리)는 쓰지 않는다: 부모 프로세스 번호가 재사용되면 앱과 상관없는 프로세스가 「자식」으로 잡혀 함께 꺼진다
+//   (2026-12-16 실사용 확인에서 연달아 누른 build-install의 앞 cmd 창이 뒤 실행이 앱을 끌 때 같이 닫혔다).
+// - 맨 위(부모가 이 앱이 아닌 것, 곧 Electron의 메인)부터 끈다. 자식을 먼저 끄면 메인이 자식을 다시 띄우고, 그 자식이 부모를 잃고
+//   멈춘 채 남는다(2026-12-16 오너 원본 폴더). 메인이 꺼지면 자식은 스스로 끝난다. 남은 것은 다음 차례에 끈다.
 function killAt(exe) {
-  powershellOut(
-    "Get-Process CalendarFIF -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $env:CALFIF_EXE } | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }; exit 0",
-    { ...process.env, CALFIF_EXE: exe });
+  calfifPs('for ($round = 0; $round -lt 6; $round++) { $mine = @(Get-CalfifProcs | Where-Object { $_.Path -eq $exe }); if (-not $mine.Count) { break }; ' +
+    '$ids = @($mine | ForEach-Object { $_.Id }); $roots = @($mine | Where-Object { $ids -notcontains $_.Parent }); if (-not $roots.Count) { $roots = $mine }; ' +
+    'foreach ($p in $roots) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 1500 }; exit 0', exe);
 }
 
 async function stopInstalledApp() {

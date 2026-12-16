@@ -33,9 +33,13 @@ const removeDir = (p: string): void => rmSync(p, { recursive: true, force: true,
 const packagerTmp = resolve(tmpdir(), `calendarfif-packager-${createHash('sha1').update(root.toLowerCase()).digest('hex').slice(0, 12)}`);
 const readJson = (path: string) => JSON.parse(readFileSync(resolve(root, path), 'utf8')) as { version: string; dependencies?: Record<string, string> };
 
+// 실행 중인 CalendarFIF.exe의 경로를 줄마다 낸다(읽지 못하면 '?'). Get-Process의 Path는 막 만들어져 멈춰 있는 프로세스에서 비어 나와
+// (2026-12-16 오너 원본 폴더: 앱을 끄는 사이 옛 앱이 다시 띄운 자식이 부모를 잃고 멈춘 채 남았다) Win32_Process의 ExecutablePath를 보고,
+// 비었으면 명령줄의 첫 낱말에서 경로를 읽는다.
+const RUNNING_PATHS_PS = String.raw`Get-CimInstance Win32_Process -Filter "Name='CalendarFIF.exe'" -ErrorAction SilentlyContinue | ForEach-Object { $p = $_.ExecutablePath; if (-not $p -and $_.CommandLine -match '^\s*"([^"]+)"') { $p = $Matches[1] } elseif (-not $p -and $_.CommandLine -match '^\s*(\S+)') { $p = $Matches[1] }; if ($p) { $p } else { '?' } }; `;
 // 쓰이고 있는 실행 파일을 줄마다 하나씩 낸다: 실행 중인 앱의 경로(읽지 못하면 '?')와, Windows 시작 프로그램에 적힌 명령('RUN:'을 붙인다).
 const IN_USE_PS =
-  "Get-Process CalendarFIF -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Path) { $_.Path } else { '?' } }; " +
+  RUNNING_PATHS_PS +
   "$run = Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -ErrorAction SilentlyContinue; " +
   "if ($run) { $run.PSObject.Properties | Where-Object { $_.Value -is [string] -and $_.Value -like '*CalendarFIF.exe*' } | ForEach-Object { 'RUN:' + $_.Value } }; exit 0";
 const hasPackagedApp = (dir: string): boolean => existsSync(resolve(dir, 'CalendarFIF.exe')) || existsSync(resolve(dir, 'CalendarFIF-win32-x64', 'CalendarFIF.exe'));
@@ -74,7 +78,7 @@ function removeOldReleases(keep: string): void {
 // PC가 바쁘면(백신 검사, 빌드 직후) PowerShell이 늦게 떠 시간 초과가 날 수 있어 세 번까지 다시 한다(2026-12-16).
 const runningApps = () => {
   const probe = () =>
-    spawnSync('powershell', ['-NoProfile', '-Command', "Get-Process CalendarFIF -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Path) { $_.Path } else { '?' } }; exit 0"], { encoding: 'utf8', timeout: 60000 });
+    spawnSync('powershell', ['-NoProfile', '-Command', RUNNING_PATHS_PS + 'exit 0'], { encoding: 'utf8', timeout: 60000 });
   let r = probe();
   for (let i = 1; i < 3 && (r.error || r.status !== 0); i += 1)
     r = probe();
