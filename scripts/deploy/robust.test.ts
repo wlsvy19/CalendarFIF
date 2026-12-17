@@ -167,6 +167,31 @@ describe('의존성 찾기', () => {
   });
 });
 
+describe('어느 PC에서든 도는 git 부르기(2026-12-17)', () => {
+  test('git에 그 저장소만 믿는 safe.directory를 붙인다(전역 설정은 바꾸지 않는다)', () => {
+    const args = common.gitArgs(path.join(os.tmpdir(), '공백 있는 폴더'), ['status']);
+    expect(args[0]).toBe('-c');
+    expect(args[1]).toMatch(/^safe\.directory=.*\/공백 있는 폴더$/);
+    expect(args[1]).not.toContain('\\');
+    expect(args.slice(2)).toEqual(['status']);
+  });
+
+  test('git 사용자 이름 ㆍ 메일이 없는 새 PC에서는 그 실행에만 일반 이름을 채운다', () => {
+    expect(common.commitIdentityArgs('x', () => '')).toEqual(['-c', 'user.name=CalendarFIF deploy', '-c', 'user.email=calendarfif-deploy@users.noreply.github.com']);
+    expect(common.commitIdentityArgs('x', (k: string) => (k === 'user.name' ? 'someone' : ''))).toEqual(['-c', 'user.email=calendarfif-deploy@users.noreply.github.com']);
+    expect(common.commitIdentityArgs('x', () => 'set')).toEqual([]);
+  });
+
+  test('push는 찾아 둔 토큰을 환경 변수로만 넘기고 명령줄에 쓰지 않는다', () => {
+    const auth = common.pushAuth('tok-123456');
+    expect(auth.args.join(' ')).not.toContain('tok-123456');
+    expect(auth.args.slice(0, 2)).toEqual(['-c', 'credential.helper=']);
+    expect(auth.env.CALFIF_PUSH_TOKEN).toBe('tok-123456');
+    expect(auth.env.GIT_TERMINAL_PROMPT).toBe('0');
+    expect(common.pushAuth(null).args).toEqual([]);
+  });
+});
+
 describe('고칠 수 없는 실패의 한국어 안내', () => {
   test.each([
     ['GitHub 요청 실패 (401 GET x): Bad credentials', /GitHub 로그인이 만료/],
@@ -174,6 +199,9 @@ describe('고칠 수 없는 실패의 한국어 안내', () => {
     ['ENOSPC: no space left on device', /디스크 공간이 모자라요/],
     ["EBUSY: resource busy or locked, rename 'x'", /켜 둔 CalendarFIF/],
     ["Error: Cannot find module 'vite'", /CALFIF_FORCE_NPM_CI=1/],
+    ["fatal: detected dubious ownership in repository at 'D:/x'", /safe\.directory/],
+    ['request to https://registry.npmjs.org/vite failed, reason: unable to verify the first certificate UNABLE_TO_VERIFY_LEAF_SIGNATURE', /인증서/],
+    ["fatal: unable to access 'https://github.com/x.git/': SSL certificate problem: unable to get local issuer certificate", /인증서/],
   ])('%s', (text, want) => {
     expect(hintFor(text).join('\n')).toMatch(want);
   });

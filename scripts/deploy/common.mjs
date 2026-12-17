@@ -155,8 +155,8 @@ export function finish(error, startedAt, { label = 'Build-install', success = '�
 
 // ── 명령 실행 ───────────────────────────────────────────────
 // 출력을 받아 오는 짧은 명령. 실패하면 멈춘다(okStatus로 허용한 종료 코드는 제외).
-export function run(file, args, { cwd = sourceRoot, input, okStatus = [0], shell = false } = {}) {
-  const r = spawnSync(file, args, { cwd, input, encoding: 'utf8', shell, maxBuffer: 64 * 1024 * 1024 });
+export function run(file, args, { cwd = sourceRoot, input, okStatus = [0], shell = false, env = process.env } = {}) {
+  const r = spawnSync(file, args, { cwd, input, env, encoding: 'utf8', shell, maxBuffer: 64 * 1024 * 1024 });
   if (r.error) throw new Error(`${file} 실행 실패: ${r.error.code ?? r.error.message}`);
   if (!okStatus.includes(r.status)) throw new Error(`${file} ${args.join(' ')} 실패 (종료 코드 ${r.status})\n${hide(r.stderr ?? '')}`);
   return r.stdout ?? '';
@@ -284,6 +284,34 @@ export const runNet = (what, file, args, options) =>
       throw Object.assign(error, { output: error.message });
     }
   }, { attempts: 4 });
+
+// ── git ────────────────────────────────────────────────────
+// 어느 PC에서든 같게 돌도록 git을 부를 때 늘 붙이는 것(2026-12-17 오너 상시 규칙: 「어느 PC 이던 간에 잘 돼야 한다」).
+// - safe.directory: 다른 Windows 사용자가 만든 폴더(다른 PC에서 복사해 온 폴더, exFAT ㆍ 네트워크 드라이브)는 git 2.35.2부터
+//   「dubious ownership」으로 멈춘다. 이 저장소 폴더만 이 실행에서 믿게 한다(전역 설정은 바꾸지 않는다).
+// - 판에 따라 없는 옵션(git branch --show-current는 2.22부터)은 쓰지 않는다. 출력 꼴이 바뀌지 않는 plumbing(rev-parse 등)을 쓴다.
+export const gitArgs = (cwd, args) => ['-c', `safe.directory=${path.resolve(cwd).split(path.sep).join('/')}`, ...args];
+export const git = (args, options = {}) => run('git', gitArgs(options.cwd ?? sourceRoot, args), options);
+const gitNet = (what, args, options = {}) => runNet(what, 'git', gitArgs(options.cwd ?? sourceRoot, args), options);
+
+// 배포 저장소에 커밋할 이름. 새 PC의 git에는 user.name ㆍ user.email이 없어 「Please tell me who you are」로 커밋이 멈춘다.
+// 있으면 그것을 쓰고, 없는 것만 이 실행에서 일반 이름으로 채운다(전역 설정은 바꾸지 않는다. 개인 메일 주소는 쓰지 않는다).
+export function commitIdentityArgs(cwd, read = (key) => spawnSync('git', gitArgs(cwd, ['config', '--get', key]), { cwd, encoding: 'utf8' }).stdout?.trim()) {
+  const out = [];
+  if (!read('user.name')) out.push('-c', 'user.name=CalendarFIF deploy');
+  if (!read('user.email')) out.push('-c', 'user.email=calendarfif-deploy@users.noreply.github.com');
+  return out;
+}
+
+// push는 찾아 둔 토큰(resolveToken)으로 한다. 그러지 않으면 PC의 git 자격 증명에 기대게 되어, GH_TOKEN이나 gh 로그인만 있는 PC에서
+// 로그인 창이 뜨거나 멈춘다. 토큰은 명령줄에 쓰지 않고 환경 변수로 넘겨 이 실행의 자격 증명 도우미가 읽는다.
+export function pushAuth(token) {
+  if (!token) return { args: [], env: process.env };
+  return {
+    args: ['-c', 'credential.helper=', '-c', 'credential.helper=!f() { echo username=x-access-token; echo "password=$CALFIF_PUSH_TOKEN"; }; f'],
+    env: { ...process.env, CALFIF_PUSH_TOKEN: token, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+  };
+}
 
 // ── 동시 실행 잠금 ───────────────────────────────────────────
 // 같은 저장소의 build-install ㆍ deploy는 한 번에 하나씩 돈다(2026-12-15, GitFIF에서 둘을 동시에 눌러 서로의 빌드 산출물과
@@ -416,15 +444,15 @@ export function assertEnvLocal() {
 
 // 무엇이 올라갔는지 커밋 하나로 설명되어야 한다.
 export function assertCleanSource() {
-  const branch = run('git', ['branch', '--show-current']).trim();
-  if (branch !== 'main') throw new Error(`소스가 main이 아니라 ${branch || '(분리된 HEAD)'}에 있습니다. main으로 바꾼 뒤 다시 눌러 주세요.`);
-  if (run('git', ['status', '--porcelain']).trim())
+  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  if (branch !== 'main') throw new Error(`소스가 main이 아니라 ${branch === 'HEAD' || !branch ? '(분리된 HEAD)' : branch}에 있습니다. main으로 바꾼 뒤 다시 눌러 주세요.`);
+  if (git(['status', '--porcelain']).trim())
     throw new Error('소스에 커밋하지 않은 변경이 있습니다. 먼저 커밋하거나 정리해 주세요(git status로 확인).');
 }
 
 export async function pullSource() {
-  await runNet('git pull', 'git', ['pull', '--ff-only', 'origin', 'main']);
-  return run('git', ['rev-parse', '--short', 'HEAD']).trim();
+  await gitNet('git pull', ['pull', '--ff-only', 'origin', 'main']);
+  return git(['rev-parse', '--short', 'HEAD']).trim();
 }
 
 // 배포 저장소를 소스 옆(../CalendarFIF-Release)에 받아 두고 최신으로 맞춘다. 비어 있는 저장소도 받는다.
@@ -443,12 +471,12 @@ export async function ensureReleaseRepository() {
       }
     }, { attempts: 4 });
   }
-  if (run('git', ['status', '--porcelain'], { cwd: releaseRoot }).trim())
+  if (git(['status', '--porcelain'], { cwd: releaseRoot }).trim())
     throw new Error(`배포 저장소에 커밋하지 않은 변경이 있습니다: ${releaseRoot}`);
-  const remoteHasMain = (await runNet('배포 저장소 확인', 'git', ['ls-remote', '--heads', 'origin', 'main'], { cwd: releaseRoot })).trim().length > 0;
+  const remoteHasMain = (await gitNet('배포 저장소 확인', ['ls-remote', '--heads', 'origin', 'main'], { cwd: releaseRoot })).trim().length > 0;
   if (remoteHasMain) {
-    await runNet('배포 저장소 받기', 'git', ['fetch', 'origin', 'main'], { cwd: releaseRoot });
-    run('git', ['checkout', '-B', 'main', 'origin/main'], { cwd: releaseRoot });
+    await gitNet('배포 저장소 받기', ['fetch', 'origin', 'main'], { cwd: releaseRoot });
+    git(['checkout', '-B', 'main', 'origin/main'], { cwd: releaseRoot });
   } else {
     detail('배포 저장소가 비어 있습니다. 올릴 때 README와 체크섬으로 첫 커밋을 만듭니다.');
   }
@@ -546,16 +574,17 @@ export function mergeChecksums(before, entries) {
 }
 
 // 배포 저장소에 README(처음 한 번)와 체크섬을 커밋하고 push한다. 비어 있는 저장소에서는 이것이 첫 커밋이 된다.
-export async function commitReleaseRepository(message) {
+export async function commitReleaseRepository(message, token) {
   const files = ['README.md', 'SHA256SUMS.txt'].filter((f) => existsSync(path.join(releaseRoot, f)));
-  run('git', ['add', ...files], { cwd: releaseRoot });
-  const staged = spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: releaseRoot });
+  git(['add', ...files], { cwd: releaseRoot });
+  const staged = spawnSync('git', gitArgs(releaseRoot, ['diff', '--cached', '--quiet']), { cwd: releaseRoot });
   if (staged.status === 0) {
     note('배포 저장소에 바뀐 것이 없습니다.');
     return false;
   }
-  run('git', ['commit', '-m', message], { cwd: releaseRoot });
-  await runNet('배포 저장소 push', 'git', ['push', 'origin', 'HEAD:main'], { cwd: releaseRoot });
+  git([...commitIdentityArgs(releaseRoot), 'commit', '-m', message], { cwd: releaseRoot });
+  const auth = pushAuth(token);
+  await gitNet('배포 저장소 push', [...auth.args, 'push', 'origin', 'HEAD:main'], { cwd: releaseRoot, env: auth.env });
   note('배포 저장소에 커밋하고 push했습니다.');
   return true;
 }

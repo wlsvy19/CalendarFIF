@@ -13,11 +13,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const HINTS = [
+  // 아래 둘은 「어느 PC 에서든」(2026-12-17 오너 상시 규칙)에서 더했다. 인증서 문구는 git 의 "unable to access 'https" 와 겹쳐
+  // 인터넷 안내보다 먼저 둔다.
+  {
+    pattern: /dubious ownership|safe\.directory/iu,
+    lines: [
+      '이 폴더를 만든 Windows 사용자가 지금 사용자와 달라 git 이 폴더를 믿지 않아요(다른 PC 에서 복사해 온 폴더 ㆍ 외장 드라이브).',
+      '`git config --global --add safe.directory "<이 저장소 폴더>"` 를 한 번 입력하거나, 이 PC 에서 새로 git clone 한 폴더에서 다시 실행하세요.',
+    ],
+  },
+  {
+    pattern: /UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT|SELF_SIGNED_CERT_IN_CHAIN|DEPTH_ZERO_SELF_SIGNED_CERT|CERT_HAS_EXPIRED|SSL certificate problem|certificate verify failed/iu,
+    lines: [
+      'HTTPS 인증서를 확인하지 못했어요(회사망 보안 장비가 인증서를 바꿔 끼우는 경우가 많아요).',
+      '스크립트는 Windows 인증서 저장소를 쓰도록 이미 켰어요(NODE_USE_SYSTEM_CA=1). 그래도 나면 회사 루트 인증서가 Windows 에 설치되어 있는지 IT 담당자에게 확인하세요.',
+    ],
+  },
   {
     pattern: /\b(401|403)\b|Bad credentials|인증 정보가 없습니다|authentication failed|credential/iu,
     lines: [
       'GitHub 로그인이 만료됐거나 권한이 없어요.',
-      '터미널에서 `git credential-manager github login` 으로 다시 로그인한 뒤 다시 실행하세요(또는 GH_TOKEN 에 쓰기 권한 토큰).',
+      '터미널에서 `gh auth login` (또는 `git credential-manager github login`) 으로 로그인한 뒤 다시 실행하세요(또는 GH_TOKEN 에 쓰기 권한 토큰).',
     ],
   },
   {

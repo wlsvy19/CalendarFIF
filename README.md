@@ -69,7 +69,18 @@ OS마다 `build-install`과 `deploy` 두 파일이 있다. GitFIFㆍrecordpetㆍ
   - git(clone ㆍ pull ㆍ fetch ㆍ push)과 GitHub 요청은 끊김과 5xx에 몇 번 다시 한다. 자산을 올리다 끊기면 반쯤 올라간 임시 자산을 지우고 처음부터 올린다.
   - build-install이 앱을 끈 뒤 어디서 실패하든 쓰던 앱(`build\pack-replaced`에 둔 사본)을 되돌리고, 켜져 있었으면 설치 폴더를 작업 폴더로 다시 켠다. 시작 프로그램의 CalendarFIF 값도 시작 전 값으로 되돌린다.
   - 고칠 수 없는 실패(GitHub 로그인 만료, 인터넷 없음, 디스크 3 GB 미만, 끝까지 풀리지 않는 파일 잠금, 깨진 의존성)는 무엇을 하면 되는지 한국어 한두 줄로 알리고 끝낸다(`failureHints.cjs`).
-  - 시험용 환경 변수: `CALFIF_FAIL_AT=install|start`(그 단계의 실패를 흉내), `CALFIF_DEPLOY_DRY_RUN=1`(deploy를 올리기 직전에서 멈춤), `CALFIF_EMU=1`(켜는 앱이 에뮬레이터 프로필을 써서 이 PC의 실제 CalendarFIF와 겹치지 않는다. `CALFIF_INSTALL_ROOT`를 가짜 자리로 줄 때 함께 쓴다).
+  - 시험용 환경 변수: `CALFIF_FAIL_AT=install|start`(그 단계의 실패를 흉내), `CALFIF_DEPLOY_DRY_RUN=1`(deploy를 올리기 직전에서 멈춤), `CALFIF_EMU=1`(켜는 앱이 에뮬레이터 프로필을 써서 이 PC의 실제 CalendarFIF와 겹치지 않는다. `CALFIF_INSTALL_ROOT`를 가짜 자리로 줄 때 함께 쓴다), `CALFIF_PS_INLINE=1`(실행 정책이 막힌 PC의 길을 흉내).
+- 어느 PC에서든(2026-12-17 오너 상시 규칙: 다른 PC에서 `git pull` 뒤 두 .cmd가 그대로 돼야 한다). 이 PC에만 있던 것에 기대지 않게 고친 것:
+  - 회사망 인증서: 이 PC는 사용자 환경 변수 `NODE_USE_SYSTEM_CA=1`이 있어 npm 저장소가 열렸다(없으면 `UNABLE_TO_VERIFY_LEAF_SIGNATURE`). 스크립트가 그 창에서 스스로 켠다(`ensure-tools.ps1`, `windows.mjs`). 그래도 인증서 오류면 회사 루트 인증서를 확인하라고 알린다.
+  - 실행 정책: 그룹 정책이 `AllSigned` ㆍ `Restricted`로 막은 PC는 `-ExecutionPolicy Bypass`가 듣지 않는다. .cmd가 그것을 보고 같은 스크립트를 스크립트 블록으로 부른다.
+  - git: 판에 따라 없는 옵션(`branch --show-current`)을 쓰지 않고, 다른 사용자가 만든 폴더(복사해 온 폴더, 외장 드라이브)에서도 그 실행에서만 `safe.directory`로 믿는다. 배포 저장소 커밋은 git 사용자 이름 ㆍ 메일이 없는 PC에서 그 실행에만 일반 이름(`CalendarFIF deploy`)을 쓴다. push는 찾아 둔 토큰으로 해서 `gh auth login`이나 `GH_TOKEN`만 있는 PC에서도 된다.
+  - 시험은 줄끝(core.autocrlf true ㆍ false ㆍ input), 시간대, 작업 폴더, 경로(공백 ㆍ 한글 ㆍ다른 드라이브)에 기대지 않는다. `scripts/deploy/portability.test.ts`가 단위 시험(곧 `npm run check:build`)에서 코드의 `C:\sw` ㆍ `C:\Users\<이름>` 경로, 상대 경로로 파일을 읽는 시험, CRLF에 깨지는 줄 나누기, ASCII가 아닌 .cmd, BOM이 빠진 `ensure-tools.ps1`을 막는다.
+- 새 PC에서 한 번 해야 하는 일(스크립트가 대신 못 한다. 빠지면 무엇을 하라고 한국어로 알리고 실패 띠로 끝난다):
+  1. 저장소 받기: `git clone https://github.com/wlsvy19/CalendarFIF.git` (폴더 위치 ㆍ 이름은 아무 데나. 공백 ㆍ 한글도 된다).
+  2. `.env.local`을 원래 PC의 CalendarFIF 폴더에서 복사해 저장소 맨 위에 둔다(git에 없다. 이름은 `.env.example`).
+  3. deploy를 할 PC만: GitHub 로그인. `gh auth login`(또는 git으로 github.com에 한 번 push해 자격 증명 저장, 또는 `GH_TOKEN`). 배포 저장소 `CalendarFIF-Release`에 쓸 수 있는 계정이어야 한다.
+  4. Node.js ㆍ git이 없으면 스크립트가 winget으로 설치한다. 회사 보안 프로그램이 막으면 안내대로 직접 설치한다(관리자 확인 창이 뜨면 「예」).
+  5. 그 PC에 다른 폴더의 CalendarFIF가 켜져 있으면 트레이에서 끈다(한 번에 하나만 뜬다. build-install이 알려 준다).
 - 명령줄에서는 `node scripts/deploy/windows.mjs`(build-install), `node scripts/deploy/windows.mjs --deploy`(deploy). 맥은 `scripts/deploy/mac.mjs`(`--deploy`). 공통 부분은 `scripts/deploy/common.mjs`, 배포 저장소 글은 `scripts/deploy/text.mjs`. 구조는 레코드펫(Node 스크립트, OS 공통 모듈), 단계 표시는 GitFIF를 따랐다.
 
 ## DesktopCal 기록 가져오기

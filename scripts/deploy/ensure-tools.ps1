@@ -13,8 +13,14 @@ param([switch]$Deploy)
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+# Windows-*.cmd는 실행 정책이 그룹 정책(AllSigned ㆍ Restricted)으로 막힌 PC에서는 이 파일을 -File 대신 스크립트 블록으로 부른다.
+# 그때는 $PSScriptRoot가 비어 있고, .cmd가 이미 저장소 폴더로 옮겨 두었으므로 지금 폴더를 쓴다.
+$root = if ($PSScriptRoot) { (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path } else { (Get-Location).Path }
 Set-Location -LiteralPath $root
+
+# 회사망처럼 HTTPS를 가운데서 풀어 보는 곳에서는 Node가 Windows 인증서 저장소를 믿어야 npm ci ㆍ Electron 받기 ㆍ GitHub 올리기가 된다.
+# 이 PC는 사용자 환경 변수로 켜 두었고(없으면 npm 저장소가 막혔다) 다른 PC에는 없을 수 있어, 이 창에서만 켠다(2026-12-17).
+if (-not $env:NODE_USE_SYSTEM_CA) { $env:NODE_USE_SYSTEM_CA = '1' }
 
 $needNode = [int](((Get-Content -LiteralPath (Join-Path $root '.nvmrc') -Raw).Trim().TrimStart('v') -split '\.')[0])
 

@@ -41,6 +41,10 @@ import {
 } from './common.mjs';
 import { releaseNotes, releaseReadme } from './text.mjs';
 
+// 회사망처럼 HTTPS를 가운데서 풀어 보는 곳에서는 Node가 Windows 인증서 저장소를 믿어야 npm ci ㆍ Electron 받기 ㆍ GitHub 올리기가 된다.
+// 이 PC는 사용자 환경 변수로 켜 두었고(없으면 npm 저장소가 UNABLE_TO_VERIFY_LEAF_SIGNATURE로 막혔다, 2026-12-17), 다른 PC에는 없을 수 있어
+// 여기서 켜서 자식 명령(npm ci, 꾸리기)에 물려준다. Windows-*.cmd는 ensure-tools.ps1이 Node를 띄우기 전에 켠다.
+if (!process.env.NODE_USE_SYSTEM_CA) process.env.NODE_USE_SYSTEM_CA = '1';
 const deploying = process.argv.includes('--deploy');
 const checking = !deploying && process.argv.includes('--check');
 const TOTAL = deploying ? 8 : checking ? 3 : 5;
@@ -342,7 +346,7 @@ try {
       if (!releaseHasMain) {
         // 비어 있는 저장소에는 릴리스(태그)를 만들 수 없어 README로 첫 커밋을 먼저 올린다.
         writeFileSync(path.join(releaseRoot, 'README.md'), releaseReadme(ver));
-        await commitReleaseRepository('처음 만듦: README');
+        await commitReleaseRepository('처음 만듦: README', token);
       }
       const result = await uploadAssets({
         token, version: ver, notes: releaseNotes(ver),
@@ -353,7 +357,7 @@ try {
       const sumsPath = path.join(releaseRoot, 'SHA256SUMS.txt');
       writeFileSync(sumsPath, mergeChecksums(existsSync(sumsPath) ? readFileSync(sumsPath, 'utf8') : '', result.uploaded));
       writeFileSync(path.join(releaseRoot, 'README.md'), releaseReadme(ver));
-      await commitReleaseRepository(`배포: Windows ${result.tag} (소스 ${commit})`);
+      await commitReleaseRepository(`배포: Windows ${result.tag} (소스 ${commit})`, token);
       const url = await verifyPublished(ASSET, result.uploaded[0].bytes);
       detail(`릴리스: ${result.url}`);
       detail(`내려받기: ${url}`);
