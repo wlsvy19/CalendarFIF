@@ -18,7 +18,10 @@ const emu = process.argv.includes('--emu');
 const cleanOnly = process.argv.includes('--clean');
 const installOnly = process.argv.includes('--install');
 // --no-install: build/pack-out에 꾸리기만 하고 바꿔 넣지 않는다(배포 스크립트가 앱을 끈 뒤 --install로 바꿔 넣는다).
-const noInstall = process.argv.includes('--no-install');
+// CALFIF_PACK_WORK=<폴더>: 빌드 점검(npm run check:build)용. 화면 묶음 ㆍ 메인 묶음 ㆍ 꾸리기 자리 ㆍ packager 임시 폴더를 모두 그 폴더 안에 두고
+// 바꿔 넣지 않는다. 이 작업 폴더의 build\ ㆍ dist-desktop ㆍ release와 build-install ㆍ deploy가 쓰는 자리는 건드리지 않는다(2026-12-17).
+const work = !emu && process.env.CALFIF_PACK_WORK ? resolve(process.env.CALFIF_PACK_WORK) : null;
+const noInstall = process.argv.includes('--no-install') || work !== null;
 const root = resolve('.');
 const APP_DIR = 'CalendarFIF-win32-x64';
 const STAGED_OUT = 'build/pack-out';
@@ -30,7 +33,9 @@ const target = resolve(releaseDir, APP_DIR);
 const removeDir = (p: string): void => rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 // @electron/packager는 시작할 때 <tmpdir>\electron-packager를 통째로 지운다. 기본(%TEMP%)을 쓰면 다른 저장소나 다른 작업 폴더의
 // 꾸리기와 서로 지운다(GitFIF에서 2026-12-15에 그렇게 깨졌다). 이 작업 폴더만의 자리를 쓴다(같은 폴더의 꾸리기는 잠금으로 하나씩 돈다).
-const packagerTmp = resolve(tmpdir(), `calendarfif-packager-${createHash('sha1').update(root.toLowerCase()).digest('hex').slice(0, 12)}`);
+const packagerTmp = work
+  ? resolve(work, 'packager-tmp')
+  : resolve(tmpdir(), `calendarfif-packager-${createHash('sha1').update(root.toLowerCase()).digest('hex').slice(0, 12)}`);
 const readJson = (path: string) => JSON.parse(readFileSync(resolve(root, path), 'utf8')) as { version: string; dependencies?: Record<string, string> };
 
 // 실행 중인 CalendarFIF.exe의 경로를 줄마다 낸다(읽지 못하면 '?'). Get-Process의 Path는 막 만들어져 멈춰 있는 프로세스에서 비어 나와
@@ -140,11 +145,16 @@ const build = (extra: NodeJS.ProcessEnv, cliArgs: string[]) => {
 };
 
 const out = emu ? 'build/release-emu' : STAGED_OUT;
+const outDir = work ? resolve(work, 'pack-out') : resolve(root, out);
+// vite가 묶음을 쓰는 곳. 점검(work)일 때는 --outDir로 그 폴더 안으로 옮긴다.
+const rendererDir = work ? resolve(work, 'dist-desktop') : resolve(root, emu ? 'dist-desktop-emu' : 'dist-desktop');
+const desktopBuildDir = work ? resolve(work, 'desktop') : resolve(root, 'build/desktop');
+const outDirArgs = (dir: string): string[] => (work ? ['--outDir', JSON.stringify(dir)] : []);
 // 꾸리는 곳(build/pack-out)의 앱이 켜져 있으면 지우다 멈춘다. 켜져 있거나 확인하지 못하면 아무것도 하지 않고 멈춘다.
 // 위치를 읽지 못한 프로세스는 '?'로 알린다. release의 앱은 꾸리는 동안 켜져 있어도 된다(바꿔 넣을 때 본다).
 const ensureNotRunning = (): void => {
   if (emu) return;
-  const decision = guardDecision(runningApps(), resolve(root, out));
+  const decision = guardDecision(runningApps(), outDir);
   if (!decision.ok) {
     console.error(decision.message);
     process.exit(1);
@@ -153,9 +163,8 @@ const ensureNotRunning = (): void => {
 ensureNotRunning();
 
 const emuBuild = emu ? '1' : '0';
-build({}, ['--mode', emu ? 'desktop-emu' : 'desktop']);
+build({}, ['--mode', emu ? 'desktop-emu' : 'desktop', ...outDirArgs(rendererDir)]);
 // 고른 변형과 화면 묶음이 맞아야 한다(실제 앱에 에뮬레이터 설정이 들어가거나 그 반대가 되지 않게).
-const rendererDir = resolve(root, emu ? 'dist-desktop-emu' : 'dist-desktop');
 const bundleText = readdirSync(resolve(rendererDir, 'assets'))
   .filter((name) => name.endsWith('.js'))
   .map((name) => readFileSync(resolve(rendererDir, 'assets', name), 'utf8'))
@@ -165,23 +174,23 @@ if (problem) {
   console.error(problem);
   process.exit(1);
 }
-build({ CALFIF_EMU_BUILD: emuBuild }, ['-c', 'vite.desktop.config.ts']);
-build({ CALFIF_EMU_BUILD: emuBuild, VITE_DESKTOP_ENTRY: 'preload' }, ['-c', 'vite.desktop.config.ts']);
-build({ CALFIF_EMU_BUILD: emuBuild, VITE_DESKTOP_ENTRY: 'iconWorker' }, ['-c', 'vite.desktop.config.ts']);
+build({ CALFIF_EMU_BUILD: emuBuild }, ['-c', 'vite.desktop.config.ts', ...outDirArgs(desktopBuildDir)]);
+build({ CALFIF_EMU_BUILD: emuBuild, VITE_DESKTOP_ENTRY: 'preload' }, ['-c', 'vite.desktop.config.ts', ...outDirArgs(desktopBuildDir)]);
+build({ CALFIF_EMU_BUILD: emuBuild, VITE_DESKTOP_ENTRY: 'iconWorker' }, ['-c', 'vite.desktop.config.ts', ...outDirArgs(desktopBuildDir)]);
 
-if (hasTopLevelKoffiRequire(readFileSync(resolve(root, 'build/desktop/main.cjs'), 'utf8'))) {
+if (hasTopLevelKoffiRequire(readFileSync(resolve(desktopBuildDir, 'main.cjs'), 'utf8'))) {
   console.error('main.cjs가 맨 위에서 koffi를 읽는다. koffi.node를 못 읽는 PC에서 앱이 시작 전에 죽는다');
   process.exit(1);
 }
 
-const stage = resolve(root, 'build/pack-stage');
+const stage = work ? resolve(work, 'pack-stage') : resolve(root, 'build/pack-stage');
 removeDir(stage);
 mkdirSync(stage, { recursive: true });
 // 이번 꾸리기의 빌드 번호(scripts/deploy/windows.mjs가 CALFIF_BUILD_ID로 넘긴다). 꾸린 앱의 resources/app/build-id.txt가 되고,
 // 스크립트는 파일 시각이 아니라 이 값으로 「이번에 꾸린 앱」인지 확인한다.
 if (process.env.CALFIF_BUILD_ID) writeFileSync(resolve(stage, 'build-id.txt'), `${process.env.CALFIF_BUILD_ID}\n`);
 writeFileSync(resolve(stage, 'package.json'), JSON.stringify(stageManifest(readJson('package.json'), readJson('node_modules/koffi/package.json').version), null, 2));
-cpSync(resolve(root, 'build/desktop'), resolve(stage, 'desktop'), { recursive: true });
+cpSync(desktopBuildDir, resolve(stage, 'desktop'), { recursive: true });
 cpSync(rendererDir, resolve(stage, 'dist-desktop'), { recursive: true });
 // koffi의 실행 파일(.node)은 플랫폼별 패키지에 들어 있다.
 for (const dir of ['koffi', '@koromix/koffi-win32-x64']) cpSync(resolve(root, 'node_modules', dir), resolve(stage, 'node_modules', dir), { recursive: true });
@@ -189,7 +198,7 @@ for (const dir of ['koffi', '@koromix/koffi-win32-x64']) cpSync(resolve(root, 'n
 ensureNotRunning(); // 빌드에 걸린 시간 동안 앱이 켜졌을 수 있다
 const made = await packager({
   dir: stage,
-  out: resolve(root, out),
+  out: outDir,
   name: 'CalendarFIF',
   // 실행 파일의 아이콘. npx tsx scripts/make-icons.ts가 만든다.
   icon: resolve(root, 'public/favicon.ico'),

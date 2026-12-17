@@ -7,6 +7,11 @@
 //                                              공개 저장소(CalendarFIF-Release)의 Release에 올린다. 이 PC의 설치본은 지우지도,
 //                                              바꾸지도, 켜거나 끄지도 않는다.
 //
+//   node scripts/deploy/windows.mjs --check    빌드 점검(npm run check:build, 2026-12-17 오너 결정): build-install과 같은 코드로 환경 확인 →
+//                                              검사 → 꾸리기와 이번 빌드 확인까지만 한다. 꾸리기는 실행마다 %TEMP%\CalendarFIF-check-<시각>-<id>에
+//                                              하고(성공하면 지우고, 실패하면 남겨 경로를 알린다) 설치 ㆍ 앱 끄고 켜기 ㆍ Release는 하지 않는다.
+//                                              잠금을 잡지 않고 build\ ㆍ dist-desktop ㆍ release를 쓰지 않아 build-install ㆍ deploy와 동시에 돌아도 된다.
+//
 // build-install은 지금 폴더의 소스를 그대로 꾸린다(브랜치, 커밋하지 않은 변경을 묻지 않는다). deploy는 무엇이 올라갔는지
 // 커밋 하나로 설명되어야 해서 main이 깨끗해야 하고 최신으로 받는다. 한 단계라도 실패하면 그 자리에서 멈춘다.
 // 앱을 끄는 것은 build-install의 "이 PC에 설치" 단계뿐이고, 검사와 꾸리기가 모두 끝난 뒤다. 바꿔 넣다가 실패하면
@@ -31,13 +36,14 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   RELEASE_REPOSITORY, acquireLocks, assertCleanSource, assertDiskSpace, assertEnvLocal, ensureDependencies, assertNode, assertNoPrivateValues,
-  commitReleaseRepository, detail, ensureReleaseRepository, finish, mergeChecksums, note, printHeader, pullSource, releaseLocks, releaseRoot,
+  commitReleaseRepository, detail, ensureReleaseRepository, finish, log, mergeChecksums, note, printHeader, pullSource, releaseLocks, releaseRoot,
   repairModulesOnce, resolveToken, run, runChecks, sleep, sourceRoot, startLog, step, streamRetry, uploadAssets, verifyPublished, version,
 } from './common.mjs';
 import { releaseNotes, releaseReadme } from './text.mjs';
 
 const deploying = process.argv.includes('--deploy');
-const TOTAL = deploying ? 8 : 5;
+const checking = !deploying && process.argv.includes('--check');
+const TOTAL = deploying ? 8 : checking ? 3 : 5;
 const APP_DIR = 'CalendarFIF-win32-x64';
 // 설치 자리. 기본은 이 저장소의 release\CalendarFIF-win32-x64. CALFIF_INSTALL_ROOT로 다른 release 폴더를 줄 수 있다
 // (scripts/pack-desktop.ts와 같은 값을 쓴다. 워크트리에서 꾸려 이 PC의 원래 설치 자리에 넣을 때).
@@ -48,7 +54,7 @@ const ASSET = `${APP_DIR}.zip`;
 const zipPath = path.join(sourceRoot, 'build', 'deploy', ASSET);
 // 꾸린 앱이 놓이는 곳(scripts/pack-desktop.ts의 STAGED_OUT). deploy는 여기서 압축한다.
 const packOut = path.join(sourceRoot, 'build', 'pack-out');
-const packedDir = path.join(packOut, APP_DIR);
+const stagedDir = path.join(packOut, APP_DIR);
 // 바꿔 넣을 때 쓰던 앱을 옮겨 두는 곳(scripts/pack-desktop.ts의 aside). 새 앱이 켜진 것을 본 뒤에 지운다.
 const backupDir = path.join(sourceRoot, 'build', 'pack-replaced');
 // 에뮬레이터 프로필로 켜는 시험 실행. 실제 CalendarFIF와 프로필(=한 번에 하나만 뜨는 잠금)이 달라 다른 자리의 앱과 겹치지 않는다.
@@ -245,22 +251,30 @@ async function installAndStart(nextStep) {
 }
 
 const startedAt = Date.now();
-const label = deploying ? 'Deploy' : 'Build-install';
-const logPath = startLog(deploying ? 'windows-deploy' : 'windows-build-install');
-let outcome = deploying ? '공개 저장소(CalendarFIF-Release)에 올렸습니다. 이 PC의 설치본은 그대로입니다.' : '새 CalendarFIF를 설치해 켰습니다.';
+// 이 PC의 시각으로 yyyyMMdd-HHmmss(점검 폴더 이름. UTC로 적으면 9시간 어긋나 헷갈린다).
+const localStamp = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
+const label = deploying ? 'Deploy' : checking ? 'Check' : 'Build-install';
+// 점검의 작업 폴더. 실행마다 새로 만들고 꾸리기 ㆍ로그를 모두 여기에 둔다.
+const checkWork = checking ? path.join(os.tmpdir(), `CalendarFIF-check-${localStamp(new Date(startedAt))}-${randomBytes(3).toString('hex')}`) : null;
+if (checkWork) mkdirSync(checkWork, { recursive: true });
+const logPath = startLog(deploying ? 'windows-deploy' : checking ? 'windows-check' : 'windows-build-install', checkWork ?? undefined);
+let outcome = deploying ? '공개 저장소(CalendarFIF-Release)에 올렸습니다. 이 PC의 설치본은 그대로입니다.'
+  : checking ? '빌드 점검을 통과했습니다. 설치본 ㆍ 켜진 앱 ㆍ Release는 그대로입니다.' : '새 CalendarFIF를 설치해 켰습니다.';
+let failed = false;
 try {
-  printHeader(`CalendarFIF Windows ${deploying ? 'deploy (Release에 올리기만, 이 PC의 설치본은 건드리지 않음)' : 'build-install (이 PC에만, Release에는 올리지 않음)'}`, startedAt,
-    [deploying ? `배포 저장소: ${releaseRoot}` : `설치 자리: ${appDir}`]);
+  printHeader(`CalendarFIF Windows ${deploying ? 'deploy (Release에 올리기만, 이 PC의 설치본은 건드리지 않음)' : checking ? 'check:build (설치 ㆍ 올리기 없이 빌드 점검만)' : 'build-install (이 PC에만, Release에는 올리지 않음)'}`, startedAt,
+    [deploying ? `배포 저장소: ${releaseRoot}` : checking ? `점검 폴더: ${checkWork}` : `설치 자리: ${appDir}`]);
   note(`로그: ${logPath}`);
   // 같은 저장소(build-install은 같은 설치 자리, deploy는 같은 배포 저장소도)의 다른 실행이 끝나길 기다린다.
-  await acquireLocks([sourceRoot, deploying ? releaseRoot : installRoot], deploying ? 'deploy' : 'build-install');
+  // 점검은 잠금을 잡지 않는다(그들의 자리를 쓰지 않으므로 기다리게 하지도, 기다리지도 않는다).
+  if (!checking) await acquireLocks([sourceRoot, deploying ? releaseRoot : installRoot], deploying ? 'deploy' : 'build-install');
   let n = 0;
 
   step(++n, TOTAL, '환경 확인');
   if (process.platform !== 'win32') throw new Error('Windows 빌드ㆍ설치와 배포는 Windows에서만 합니다. 맥에서는 scripts/Mac-build-install.command를 씁니다.');
   assertNode();
-  assertDiskSpace([sourceRoot, os.tmpdir(), ...(deploying ? [] : [installRoot])]);
-  if (!deploying && !emuLaunch) {
+  assertDiskSpace([sourceRoot, os.tmpdir(), ...(deploying || checking ? [] : [installRoot])]);
+  if (!deploying && !checking && !emuLaunch) {
     const others = otherRunningPaths(appExe);
     if (others.length)
       throw new Error(`다른 자리의 CalendarFIF가 켜져 있습니다: ${others.join(', ')}\n  CalendarFIF는 한 번에 하나만 뜨므로 새로 설치한 앱이 켜지지 않습니다. 그 앱을 트레이에서 끈 뒤 다시 눌러 주세요.`);
@@ -289,18 +303,24 @@ try {
   step(++n, TOTAL, '소스 검사 (타입 검사, 단위 시험)');
   await runChecks();
 
-  step(++n, TOTAL, 'PC 앱 꾸리기');
+  step(++n, TOTAL, checking ? 'PC 앱 꾸리기와 이번 빌드 확인' : 'PC 앱 꾸리기');
   // build\pack-out에만 꾸린다. release\CalendarFIF-win32-x64(이 PC의 설치본)는 건드리지 않는다.
   // 백신이 파일을 잡아 난 실패는 다시 하고, 모듈을 못 찾으면 의존성을 새로 설치하고 다시 한다.
   // 꾸리기(@electron/packager)는 이 프로세스 안에서 끝까지 기다린다(Windows에서는 자식 프로세스를 띄우지 않는다. 아이콘도 JS로 고친다).
   // stream은 자식 ㆍ 손자가 출력 관을 모두 닫을 때(close)까지 기다린다. 그래도 끝난 뒤 결과는 빌드 번호로 확인한다.
-  await streamRetry('npx tsx scripts/pack-desktop.ts --no-install', { onFail: repairModulesOnce, env: { ...process.env, CALFIF_BUILD_ID: buildId } });
+  const packEnv = { ...process.env, CALFIF_BUILD_ID: buildId };
+  if (checkWork) packEnv.CALFIF_PACK_WORK = checkWork;
+  else delete packEnv.CALFIF_PACK_WORK;
+  await streamRetry('npx tsx scripts/pack-desktop.ts --no-install', { onFail: repairModulesOnce, env: packEnv });
+  const packedDir = checkWork ? path.join(checkWork, 'pack-out', APP_DIR) : stagedDir;
   const packedMain = path.join(packedDir, 'resources', 'app', 'desktop', 'main.cjs');
   if (!existsSync(packedMain) || !existsSync(path.join(packedDir, 'CalendarFIF.exe')) || readBuildId(packedDir) !== buildId)
     throw new Error('이번 빌드가 앱을 새로 꾸리지 못했습니다. 위 빌드 출력의 오류를 확인해 주세요. 옛 앱을 설치하거나 올리지 않고 멈춥니다.');
-  detail(`CalendarFIF ${ver}: ${path.relative(sourceRoot, packedDir)}`);
+  detail(`CalendarFIF ${ver}: ${checking ? packedDir : path.relative(sourceRoot, packedDir)}`);
 
-  if (!deploying) {
+  if (checking) {
+    // 점검은 여기까지다. 설치 ㆍ 앱 끄고 켜기 ㆍ 압축 ㆍ 올리기는 하지 않는다.
+  } else if (!deploying) {
     step(++n, TOTAL, '이 PC에 설치 (기존 설치본을 지우고 바꿔 넣기)');
     await installAndStart(() => step(++n, TOTAL, '새 앱 켜고 살아 있는지 확인'));
   } else {
@@ -342,7 +362,10 @@ try {
   }
   finish(null, startedAt, { label, success: outcome });
 } catch (error) {
+  failed = true;
   finish(error, startedAt, { label });
+  if (checkWork) log(`\x1b[33m  점검 폴더를 남겨 둡니다: ${checkWork}\x1b[0m`);
 } finally {
   releaseLocks();
+  if (checkWork && !failed) rmSync(checkWork, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 }

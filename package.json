@@ -18,6 +18,7 @@
     "widget:build": "tsx scripts/build-widget.ts",
     "test": "vitest run --project unit --project dom",
     "typecheck": "tsc --noEmit",
+    "check:build": "node scripts/deploy/windows.mjs --check",
     "rules:build": "tsx scripts/build-rules.ts",
     "emu": "tsx scripts/emu.ts",
     "test:emu": "tsx scripts/build-rules.ts --uid owner-test-uid && tsx scripts/emu.ts \"vitest run --project emulator\"",

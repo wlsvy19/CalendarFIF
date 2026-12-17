@@ -43,8 +43,8 @@ export const hide = (text) => {
 export function addSecret(value) {
   if (value && value.length >= 6) secrets.add(value);
 }
-export function startLog(name) {
-  const dir = path.join(sourceRoot, 'build', 'deploy-logs');
+// dir을 주면 그 폴더에 적는다(빌드 점검은 저장소의 build\에 아무것도 남기지 않으려고 점검 폴더에 적는다).
+export function startLog(name, dir = path.join(sourceRoot, 'build', 'deploy-logs')) {
   mkdirSync(dir, { recursive: true });
   // 이 PC의 시각으로 적는다(UTC로 적으면 한국 시각과 9시간 어긋나 찾기 헷갈린다).
   const d = new Date();
