@@ -1,10 +1,22 @@
 // 달력의 쪽과 주 번호를 넓은 범위에서 본다.
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildMonthGrid, monthIdOf, shiftMonth, splitDateKey } from './dates';
 import { addDays, buildPage, pageMonths, startOfWeek, stepPage, weekNumber, type Layout, type PageOptions } from './layout';
 
 const opts = (layout: Layout, over: Partial<PageOptions> = {}): PageOptions => ({ layout, maxRows: 5, pastWeeks: 1, weekStart: 0, firstWeek: 'jan1', ...over });
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
+
+// 200년을 훑으므로 시간대를 정해 둔다: 날짜 변경선을 옮긴 곳에는 아예 없던 날이 있다(키리티마티 1994-12-31, 사모아 2011-12-30).
+// 여러 시간대에서의 계산은 timezones.test.ts가 요즘 해로 본다.
+let zone: string | undefined;
+beforeAll(() => {
+  zone = process.env.TZ;
+  process.env.TZ = 'UTC';
+});
+afterAll(() => {
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+});
 
 it.each([
   ['1900-02-29', false], ['2000-02-29', true], ['2024-02-29', true], ['2026-02-29', false], ['2100-02-29', false], ['2026-04-31', false], ['2026-12-31', true],
