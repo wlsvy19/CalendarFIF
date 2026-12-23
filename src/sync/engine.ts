@@ -116,10 +116,16 @@ export class SyncEngine {
   private async sendMonth(monthId: string): Promise<number> {
     let read: PendingEdit[] = [];
     let changes: Record<string, DayChange> = {};
+    // Days sent before without an answer: that upload may have landed, and then there is nothing left to write.
+    const resent = new Set(this.outbox.list().filter((e) => e.monthId === monthId && e.sent).map((e) => e.day));
+    let landed: Record<string, DayChange> = {};
     try {
       await this.store.transactMonth(monthId, (server) => {
         read = this.outbox.markSent(monthId);
         changes = resolveEdits(read, server?.days ?? {}, this.editedBy);
+        // Report what the server holds for them, or the screen falls back to a snapshot from before the edit.
+        landed = {};
+        for (const day of resent) if (!(day in changes)) landed[day] = server?.days[day] ?? 'delete';
         return changes;
       });
     } catch (e) {
@@ -129,8 +135,9 @@ export class SyncEngine {
     }
     this.denied = false;
     this.outbox.remove(read);
-    if (Object.keys(changes).length > 0) {
-      for (const listener of [...this.commitListeners]) listener(monthId, changes);
+    const shown = { ...landed, ...changes };
+    if (Object.keys(shown).length > 0) {
+      for (const listener of [...this.commitListeners]) listener(monthId, shown);
     }
     return read.length;
   }
