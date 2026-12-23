@@ -137,10 +137,11 @@ async function loadMain(): Promise<NonNullable<typeof captured.mountMain>> {
 }
 // main.ts를 처음 불러오는 데 드는 시간(변환과 큰 모듈 묶음 읽기, 이 PC에서 혼자 돌 때 0.5초, 바쁠 때 몇 초)을
 // 첫 시험의 5초 제한에 넣지 않는다. 한 번 불러 둔 뒤의 loadMain은 이미 읽은 모듈을 쓴다.
+// 막 만든 node_modules를 처음 읽을 때(새 PC, npm ci 바로 뒤)는 준비 단계의 기본 제한 10초도 넘어서 60초를 준다.
 beforeAll(async () => {
   await loadMain();
   vi.unstubAllEnvs();
-});
+}, 60_000);
 const lastInteractive = () => bridge.calls.filter((c) => c[0] === 'setInteractive').at(-1);
 const server = (doc: AccessDoc | null): AccessSnapshot => ({ doc, fromCache: false, hasPendingWrites: false });
 const accessDoc = (extra: Partial<AccessDoc> = {}): AccessDoc => ({ email: 'a@example.com', role: 'user', disabled: false, createdAt: 1, ...extra });

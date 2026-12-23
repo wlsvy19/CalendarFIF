@@ -1,6 +1,6 @@
 // PC 앱의 설정 파일이 깨졌을 때, 그리고 시험ㆍ개발 실행이 사용자의 시작 프로그램ㆍ바로 가기ㆍ프로필을 건드리지 않는지.
 // 이 시험은 임시 폴더와 가짜 io만 쓴다. 실제 시작 프로그램과 시작 메뉴에는 닿지 않는다.
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,7 @@ import { startupAction } from './startup';
 
 const dirs: string[] = [];
 function tempFile(): string {
+  mkdirSync(tmpdir(), { recursive: true });
   const dir = mkdtempSync(join(tmpdir(), 'calfif-settings-test-'));
   dirs.push(dir);
   return join(dir, 'sub', 'settings.json');
@@ -24,7 +25,8 @@ const PICKED: DesktopSettings = {
   hideHotkey: { accelerator: 'Ctrl+Alt+J', enabled: true }, contentHotkey: { accelerator: 'Alt+F9', enabled: true }, startWithWindows: false,
 };
 
-describe('설정 파일', () => {
+// 도는 중에 %TEMP%가 비워지면 그 시험만 새 폴더로 다시 돈다(2026-12-23에 %TEMP%가 통째로 비워진 일이 있었다).
+describe('설정 파일', { retry: 2 }, () => {
   it('없는 폴더에도 저장하고 다시 읽으면 같다. 임시 파일이 남지 않는다', () => {
     const file = tempFile();
     saveDesktopSettings(file, PICKED);

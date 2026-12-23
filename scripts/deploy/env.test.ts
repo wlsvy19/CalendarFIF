@@ -1,15 +1,18 @@
 // .env.local 읽기(build-install ㆍ deploy ㆍ check:build의 첫 확인). 줄끝, 따옴표, 주석, BOM이 섞여도 같은 값을 읽어야 한다.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test as run } from 'vitest';
 // @ts-expect-error: 타입 정의가 없는 .mjs
 import * as common from './common.mjs';
 
 const readEnvFile = common.readEnvFile as (file: string) => Record<string, string>;
 const dirs: string[] = [];
+// 도는 중에 %TEMP%가 비워지면 그 시험만 새 폴더로 다시 돈다(2026-12-23에 %TEMP%가 통째로 비워진 일이 있었다).
+const test = (name: string, fn: () => void): void => run(name, { retry: 2 }, fn);
 
 function envFile(content: string): string {
+  mkdirSync(tmpdir(), { recursive: true });
   const dir = mkdtempSync(join(tmpdir(), 'calfif-env-test-'));
   dirs.push(dir);
   const file = join(dir, '.env.local');

@@ -48,7 +48,7 @@ describe('보낼 것 고르기', () => {
     expect(whole.length).toBeGreaterThan(60);
     expect([...pieces].sort()).toEqual([...whole].sort());
     expect(new Set(pieces).size).toBe(pieces.length);
-  });
+  }, 30_000); // 2만 번 넘게 도는 시험이다. 바쁜 PC에서 3초쯤 걸려 기본 5초로는 빠듯하다
 
   it('사람마다 자기 알림만 자기 기기로 간다. 여러 사람의 것은 울릴 차례로 섞인다', () => {
     const users = [
