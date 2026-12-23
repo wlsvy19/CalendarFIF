@@ -27,9 +27,14 @@ export function mergeText(base: string, mine: string, server: string): string {
   const result = [...serverLines];
 
   // Lines I removed (multiset): drop the first matching line from the result.
+  // A copy the server removed too is the same removal, not another one: an edit that reached the server and is
+  // sent again (its answer was lost) must not take a second copy of a repeated line.
   const mineCounts = countLines(mineLines);
+  const serverRemoved = countLines(baseLines);
+  for (const line of serverLines) consume(serverRemoved, line);
   for (const line of baseLines) {
     if (consume(mineCounts, line)) continue;
+    if (consume(serverRemoved, line)) continue;
     const at = result.indexOf(line);
     if (at >= 0) result.splice(at, 1);
   }

@@ -21,6 +21,10 @@ describe('mergeText', () => {
     ['내가 다 지움', 'A\nB', '', 'A\nB\nC', 'C'],
     ['완료 표시와 글 수정이 겹침', 'A', '[+]A', 'A2', 'A2\n[+]A'],
     ['연달아 추가한 줄은 순서를 지킨다', 'A', 'A\nX\nY', 'A\nZ', 'A\nX\nY\nZ'],
+    ['같은 글의 줄을 양쪽이 하나씩 지웠으면 하나만 지운 것이다', 'X\nX', 'X', 'X', 'X'],
+    ['서버가 이미 지운 같은 글의 줄은 다시 지우지 않는다', 'X\nX', 'X', 'X\nY', 'X\nY'],
+    ['같은 글의 줄을 내가 더 많이 지웠으면 모자란 만큼만 더 지운다', 'X\nX\nX', 'X', 'X\nX', 'X'],
+    ['같은 글의 줄을 서버가 더 많이 지웠으면 더 지우지 않는다', 'X\nX\nX', 'X\nX', 'X', 'X'],
   ])('%s', (_name, base, mine, server, expected) => {
     expect(mergeText(base, mine, server)).toBe(expected);
   });
@@ -29,6 +33,14 @@ describe('mergeText', () => {
   });
   it('합친 결과의 앞 빈 줄은 저장하지 않는다', () => {
     expect(mergeText('A\nB', 'B', 'A\n\nB')).toBe('B');
+  });
+  it('서버가 이미 내 값이면 무엇을 기준으로 합쳐도 그 값 그대로다(같은 편집을 다시 올릴 때)', () => {
+    const texts = ['', 'A', 'A\nA', 'A\nB', 'B\nA', 'A\nA\nB', 'A\nB\nA', 'B\nB\nA\nA', '[+]A\nA', 'C'];
+    for (const base of texts) {
+      for (const mine of texts) {
+        expect(mergeText(base, mine, mine), `${JSON.stringify(base)} -> ${JSON.stringify(mine)}`).toBe(mine);
+      }
+    }
   });
 });
 

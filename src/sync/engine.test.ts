@@ -111,6 +111,21 @@ it('서버에 반영됐는데 실패로 알려져도 다시 써서 되돌리지 
   expect(store.docs.get('2026-11')!.days['13'].text).toBe('A\nB');
   expect(engine.status().pending).toBe(0);
 });
+it('서버에 반영됐는데 실패로 알려진 편집들을 다시 올려도 같은 글의 줄이 더 지워지지 않는다', async () => {
+  const { store, engine } = setup({ '2026-11': { days: { '13': rec('A\nA') } } });
+  store.failAfterCommit.add('2026-11');
+  engine.saveEdit('2026-11', '13', val('A\nA'), val('A'));
+  await engine.flush();
+  expect(store.docs.get('2026-11')!.days['13'].text).toBe('A');
+  engine.saveEdit('2026-11', '13', val('A'), val('A\nB'));
+  await engine.flush();
+  expect(store.docs.get('2026-11')!.days['13'].text).toBe('A\nB');
+  expect(engine.status().pending).toBe(2);
+  store.failAfterCommit.clear();
+  await engine.flush();
+  expect(store.docs.get('2026-11')!.days['13'].text).toBe('A\nB');
+  expect(engine.status().pending).toBe(0);
+});
 it('decide 뒤에 실패하면 두 편집이 모두 남아 다음에 한 번에 올라간다', async () => {
   const { store, outbox, engine } = setup({ '2026-11': { days: { '13': rec('A') } } });
   store.failAfterDecide.add('2026-11');
