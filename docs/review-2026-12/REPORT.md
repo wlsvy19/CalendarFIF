@@ -1,5 +1,7 @@
 # CalendarFIF 연말 점검 보고 (2026-12-23)
 
+> 다른 워커의 독립 검증 결과(판정: 합쳐도 됨)는 [`VERIFY.md`](VERIFY.md)에 있다.
+
 브랜치 `review/holiday-2026-12` (출발점 `fd2c5c1`, main). main에 합치지 않았고 PR도 열지 않았다. 웹 배포, PC 앱 재설치, Release 올리기는 하지 않았다.
 
 본 것: `src/core`(날짜, 음력, 절기, 공휴일, 병합, 알림과 반복), `src/sync`(대기열, 올리기, 화면에 얹기), `src/web`의 저장과 알림 쪽(`state`, `eventsStore`, `alarmClock`, `firebase`, `main`, `widgetLogin`, `monthSeed`, 편집 화면의 저장과 닫기), `src/importer`, `src/desktop`(시작 프로그램, 시작 메뉴 바로 가기, 실행 환경 가르기, 설정 파일, 창, 알림 창, 트레이), `src/push`, `src/widget`의 계산 쪽(알림 예약, 올리지 못한 편집, 글 접기, 업데이트의 버전 견주기), `scripts`의 `.env.local` 읽기와 배포 스크립트 일부. 읽기만으로는 놓치는 것을 잡으려고 순수 계산 쪽은 작은 탐침 스크립트로 넓게 돌려 보았다(음력 왕복 1900~2100년 전부, 주 번호, 공휴일 2023~2030년, 반복 일정의 창과 전체 견주기, 올리기가 아무 때나 실패하는 동기화 3000판).
