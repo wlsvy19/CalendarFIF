@@ -44,8 +44,9 @@ describe('eventsDoc', () => {
       keep: del(50), // 지운 뒤에 다른 곳에서 고쳤다: 진다
       missing: del(500), // 이미 없다: 할 일이 없다
     });
-    expect(result.written.sort()).toEqual(['fresh', 'gone', 'older']);
-    expect(result.dropped.sort()).toEqual(['deleted', 'keep', 'missing', 'newer', 'same']);
+    expect(result.written.sort()).toEqual(['fresh', 'gone', 'missing', 'older', 'same']); // missing과 same은 이미 닿아 있다
+    expect(result.dropped.sort()).toEqual(['deleted', 'keep', 'newer']);
+    expect(decideEventsWrite({ same: { ...at('다른 기기', 500), editedBy: 'other' } }, { same: save('내것', 500, false) }).result).toEqual({ written: [], dropped: ['same'] }); // 때가 같아도 남의 것이면 진다
     expect(Object.keys(changes).sort()).toEqual(['fresh', 'gone', 'older']);
     expect(changes.gone).toBe('delete');
     expect((changes.older as AlarmRecord).text).toBe('내것');
