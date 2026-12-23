@@ -1307,6 +1307,88 @@ describe('위젯을 눌렀을 때 여는 곳(매개변수 inapp)', () => {
     expect(lastWidget(loggedOut).props.url).toBe('scriptable:///run/CalendarFIF?open=calendar');
   });
 
+  it('Parameter에 홈으로(또는 home)가 있으면 누르는 주소에 닫은 뒤 돌릴 단축어의 이름을 싣는다', async () => {
+    const urlOf = async (widgetParameter: string | undefined): Promise<unknown> => {
+      const host = makeNative({ keychain: loggedIn, widgetParameter, scriptName: 'CalendarFIF 달력' });
+      await run(host, cfg, now);
+      return lastWidget(host).props.url;
+    };
+    const base = `scriptable:///run/${encodeURIComponent('CalendarFIF 달력')}?open=calendar`;
+    const named = (name: string): string => `${base}&home=${encodeURIComponent(name)}`;
+    for (const p of ['홈으로', 'dark 홈으로', 'home', 'HOME', '홈으로:']) expect(await urlOf(p)).toBe(named('홈 화면으로 이동'));
+    // 이름을 따로 적으면 그 이름이다(대소문자 그대로).
+    expect(await urlOf('홈으로:홈')).toBe(named('홈'));
+    expect(await urlOf('dark, home:GoHome')).toBe(named('GoHome'));
+    expect(await urlOf('저장마다 홈으로')).toBe(`${base}&each=1&home=${encodeURIComponent('홈 화면으로 이동')}`);
+    // 적지 않으면 전과 같다. Safari로 여는 위젯에는 싣지 않는다.
+    for (const p of [undefined, 'dark', '홈', 'homes']) expect(await urlOf(p)).toBe(base);
+    expect(await urlOf('safari 홈으로')).toBe('https://example.test/');
+  });
+
+  describe('달력을 닫은 뒤 홈 화면으로(단축어)', () => {
+    const CACHE_FILE = '/docs/calendarfif-cache.json';
+    const leaveIn = (host: FakeHost): unknown => JSON.parse(host.state.files.get(CACHE_FILE) ?? '{}').leave;
+    const SHORTCUT = `shortcuts://run-shortcut?name=${encodeURIComponent('홈 화면으로 이동')}`;
+    afterEach(() => {
+      delete (globalThis as Record<string, unknown>).Safari;
+    });
+
+    it('주소의 home 칸이 있으면 달력이 닫힌 뒤 그 단축어를 돌리고, 했다고 적는다', async () => {
+      const opened: string[] = [];
+      (globalThis as Record<string, unknown>).Safari = { open: (url: string) => void opened.push(url) };
+      withWebView();
+      const host = make({ runsInApp: true, keychain: loggedIn, queryParameters: { open: 'calendar', home: '홈 화면으로 이동' } });
+      await run(host, cfg, now);
+      expect(opened).toEqual([SHORTCUT]);
+      expect(leaveIn(host)).toMatchObject({ how: 'closed', home: 'ok' });
+      expect(host.state.alerts).toHaveLength(0); // 메뉴는 뜨지 않는다
+      // 풀리지 않은 채 와도(%EC…) 같은 단축어다. 이름에 %가 있어 풀 수 없으면 그대로 쓴다.
+      for (const [home, want] of [[encodeURIComponent('홈 화면으로 이동'), SHORTCUT], ['100%', `shortcuts://run-shortcut?name=${encodeURIComponent('100%')}`]]) {
+        opened.length = 0;
+        withWebView();
+        await run(make({ runsInApp: true, keychain: loggedIn, queryParameters: { open: 'calendar', home } }), cfg, now);
+        expect(opened).toEqual([want]);
+      }
+    });
+
+    it('위젯의 Parameter로 온 실행(When Interacting: Run Script)도 같다', async () => {
+      const opened: string[] = [];
+      (globalThis as Record<string, unknown>).Safari = { open: (url: string) => void opened.push(url) };
+      withWebView();
+      await run(make({ runsInApp: true, keychain: loggedIn, widgetParameter: 'inapp 홈으로:홈' }), cfg, now);
+      expect(opened).toEqual([`shortcuts://run-shortcut?name=${encodeURIComponent('홈')}`]);
+    });
+
+    it('적지 않았으면 아무 주소도 열지 않고 전처럼 닫힌 것만 적는다', async () => {
+      const opened: string[] = [];
+      (globalThis as Record<string, unknown>).Safari = { open: (url: string) => void opened.push(url) };
+      withWebView();
+      const host = make({ runsInApp: true, keychain: loggedIn, queryParameters: { open: 'calendar' } });
+      await run(host, cfg, now);
+      expect(opened).toEqual([]);
+      expect(leaveIn(host)).toEqual({ at: now().getTime(), how: 'closed' });
+    });
+
+    it('주소를 열 수 없거나 열다가 오류가 나도 던지지 않고 까닭을 적는다', async () => {
+      withWebView();
+      const none = make({ runsInApp: true, keychain: loggedIn, queryParameters: { open: 'calendar', home: '홈' } });
+      await run(none, cfg, now);
+      expect(leaveIn(none)).toMatchObject({ how: 'closed', home: 'Safari.open이 없다' });
+      (globalThis as Record<string, unknown>).Safari = { open: () => { throw new Error('열 수 없다'); } };
+      withWebView();
+      const broken = make({ runsInApp: true, keychain: loggedIn, queryParameters: { open: 'calendar', home: '홈' } });
+      await run(broken, cfg, now);
+      expect(leaveIn(broken)).toMatchObject({ how: 'closed', home: '열 수 없다' });
+      // 달력을 띄우지 못했으면(메뉴가 뜬다) 홈 화면으로 보내지 않는다.
+      const opened: string[] = [];
+      (globalThis as Record<string, unknown>).Safari = { open: (url: string) => void opened.push(url) };
+      delete (globalThis as Record<string, unknown>).WebView;
+      const menu = make({ runsInApp: true, keychain: loggedIn, queryParameters: { open: 'calendar', home: '홈' }, alerts: [{ button: -1 }] });
+      await run(menu, cfg, now);
+      expect([opened, menu.state.alerts.length]).toEqual([[], 1]);
+    });
+  });
+
   it('스크립트의 이름을 알 수 없으면 웹앱의 주소로 둔다', async () => {
     const noName = makeNative({ keychain: loggedIn, widgetParameter: 'inapp' });
     delete noName.Script.name;

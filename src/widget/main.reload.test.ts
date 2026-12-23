@@ -175,6 +175,15 @@ describe('저장할 때마다 끝내고 달력을 다시 띄운다(relaunch, Par
     await vi.advanceTimersByTimeAsync(300);
     expect(open.mock.calls).toEqual([['scriptable:///run/Untitled%20Script?open=calendar&each=1&again=1']]);
 
+    // 닫은 뒤 홈 화면으로 나가게 해 둔 위젯이면(home 칸) 다시 띄운 달력에도 그것이 이어진다.
+    open.mockClear();
+    const view3 = withView();
+    const home = make({ runsInApp: true, keychain: loggedIn, queryParameters: { open: 'calendar', each: '1', home: '홈' }, scriptName: 'Untitled Script' });
+    await opened(home);
+    view3.state = [message(2, [edit]), 'visible', '0'];
+    await vi.advanceTimersByTimeAsync(300);
+    expect(open.mock.calls).toEqual([[`scriptable:///run/Untitled%20Script?open=calendar&each=1&again=1&home=${encodeURIComponent('홈')}`]]);
+
     delete (globalThis as Record<string, unknown>).Safari;
     const view2 = withView();
     const host = openFresh();

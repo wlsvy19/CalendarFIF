@@ -80,7 +80,7 @@ function tapUrl(host: Host, env: Env, cfg: Config): string {
   if (!env.inapp) return cfg.appUrl;
   try {
     const name = host.Script.name ? host.Script.name() : '';
-    if (typeof name === 'string' && name !== '') return `scriptable:///run/${encodeURIComponent(name)}?open=calendar${env.each ? '&each=1' : ''}`;
+    if (typeof name === 'string' && name !== '') return `scriptable:///run/${encodeURIComponent(name)}?open=calendar${env.each ? '&each=1' : ''}${homeQuery(host)}`;
   } catch {
     // 아래의 웹앱 주소로 둔다.
   }
@@ -156,11 +156,56 @@ function pingUrl(host: Host): string {
  */
 const eachSave = (words: string[]): boolean => words.includes('저장마다') || words.includes('each');
 
+/** 달력을 닫으면 돌릴 단축어의 기본 이름. 단축어 앱에서 "홈 화면으로 이동" 동작 하나만 넣어 만들면 붙는 이름이다. */
+const HOME_SHORTCUT = '홈 화면으로 이동';
+
+/**
+ * 달력을 닫으면(Close) 홈 화면으로 나가게 할 단축어의 이름. 쓰지 않으면 빈 글(전처럼 닫은 뒤 Scriptable의 화면이 남는다).
+ * iOS는 앱이 스스로 홈 화면으로 나가게 두지 않고 Scriptable에도 그런 기능이 없어서, 단축어 앱의 "홈 화면으로 이동" 동작을 빌린다.
+ * 사용자가 그 동작 하나짜리 단축어를 만들어 두고 위젯의 Parameter에 "홈으로"(또는 home)를 적는다.
+ * 단축어의 이름이 기본(HOME_SHORTCUT)과 다르면 "홈으로:이름"으로 적는다(빈칸 없는 이름).
+ * 기본으로 켜지 않는다: 단축어가 없으면 단축어 앱이 찾을 수 없다고 띄운다.
+ * 위젯을 누른 주소로 온 실행에는 위젯의 Parameter가 오지 않아서 주소의 home 칸으로 넘긴다(homeQuery).
+ * 2026-12-23 사용자: "X 누르면 그냥 앱이 꺼지게 하고 싶어. 즉 위젯을 다시 누르는 그 화면으로 가는 거지."
+ */
+function homeShortcut(host: Host): string {
+  try {
+    const passed = host.args.queryParameters?.home;
+    if (typeof passed === 'string' && passed !== '') {
+      // Scriptable이 풀어서 주지만, 풀지 않고 주는 때에도 같은 이름이 되게 한 번 풀어 본다.
+      try {
+        return decodeURIComponent(passed);
+      } catch {
+        return passed;
+      }
+    }
+    const raw = host.args.widgetParameter;
+    if (typeof raw !== 'string') return '';
+    for (const word of raw.split(/[\s,]+/)) {
+      const lower = word.toLowerCase();
+      if (lower === '홈으로' || lower === 'home') return HOME_SHORTCUT;
+      for (const head of ['홈으로:', 'home:']) if (lower.startsWith(head)) return word.slice(head.length) || HOME_SHORTCUT;
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+/** 이 스크립트를 다시 돌리는 주소에 붙일 home 칸(homeShortcut). 쓰지 않으면 빈 글. */
+function homeQuery(host: Host): string {
+  const name = homeShortcut(host);
+  return name === '' ? '' : `&home=${encodeURIComponent(name)}`;
+}
+
+/** 그 단축어를 돌리는 주소. 단축어 앱이 열려 단축어를 돌리고, 단축어가 홈 화면으로 나간다. */
+const homeUrl = (name: string): string => `shortcuts://run-shortcut?name=${encodeURIComponent(name)}`;
+
 /** 이 스크립트를 다시 돌려 달력을 새로 띄우게 하는 주소(reload.ts의 relaunch). 스크립트 이름을 모르면 빈 글. */
 function reopenUrl(host: Host): string {
   try {
     const name = host.Script.name ? host.Script.name() : '';
-    return typeof name === 'string' && name !== '' ? `scriptable:///run/${encodeURIComponent(name)}?open=calendar&each=1&again=1` : '';
+    return typeof name === 'string' && name !== '' ? `scriptable:///run/${encodeURIComponent(name)}?open=calendar&each=1&again=1${homeQuery(host)}` : '';
   } catch {
     return '';
   }
@@ -787,8 +832,23 @@ async function openCalendarInApp(host: Host, cfg: Config, now: () => Date, each 
       return '';
     }
     if (how === 'closed') {
-      const note: LeaveNote = { at: now().getTime(), how };
+      // Parameter에 "홈으로"가 있으면 닫은 뒤 홈 화면으로 나간다(homeShortcut). 했는지는 메뉴의 상태에 나온다(status.ts).
+      const at = now().getTime();
+      const name = homeShortcut(host);
+      const open = name === '' ? null : findOpenUrl();
+      const note: LeaveNote = name === '' ? { at, how } : { at, how, home: open ? 'ok' : 'Safari.open이 없다' };
       updateCache(host, { leave: note });
+      if (open) {
+        // 다른 일을 모두 한 뒤 맨 끝에 주소를 열고 바로 끝낸다(reload.ts의 relaunch와 같은 차례): 스크립트가 끝나는 것이 위젯을 그리게 하는데
+        // Scriptable이 화면 앞에 있을 때 끝나야 듣는다. 붙여 넣은 스크립트의 마지막 확인(네트워크)도 기다리지 않게 한다.
+        skipLateUpdateCheck(host);
+        try {
+          void Promise.resolve(open(homeUrl(name))).catch(() => {});
+        } catch (e) {
+          const failed: LeaveNote = { at, how, home: e instanceof Error && e.message !== '' ? e.message : '알 수 없는 오류' };
+          updateCache(host, { leave: failed });
+        }
+      }
     } else skipLateUpdateCheck(host); // 달력을 띄운 채 끝낸다: 붙여 넣은 스크립트의 마지막 확인을 기다리지 않는다
     return '';
   } catch (e) {

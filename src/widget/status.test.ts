@@ -22,6 +22,8 @@ describe('기록 읽기', () => {
   it('leave: 없거나 모양이 다르면 null', () => {
     expect(leaveOf({ at: 5, how: 'left' })).toEqual({ at: 5, how: 'left' });
     expect(leaveOf({ at: 5, how: 'closed', more: 1 })).toEqual({ at: 5, how: 'closed' });
+    expect(leaveOf({ at: 5, how: 'closed', home: 'ok' })).toEqual({ at: 5, how: 'closed', home: 'ok' });
+    expect(leaveOf({ at: 5, how: 'closed', home: 3 })).toEqual({ at: 5, how: 'closed' });
     for (const v of [undefined, null, {}, { at: 0, how: 'left' }, { at: 5, how: 'other' }]) expect(leaveOf(v)).toBeNull();
   });
 
@@ -34,6 +36,13 @@ describe('기록 읽기', () => {
 describe('statusText', () => {
   it('적어 둔 것이 하나도 없으면 빈 글', () => {
     expect(statusText(nothing)).toBe('');
+  });
+
+  it('닫은 뒤 단축어로 홈 화면으로 보냈는지 적는다', () => {
+    const line = (leave: { at: number; how: 'closed' | 'left'; home?: string }): string | undefined => statusText({ ...nothing, leave }).split('\n').find((l) => l.startsWith('달력에서 나감'));
+    expect(line({ at: at(10, 2, 56), how: 'closed' })).toBe('달력에서 나감(10:02:56): 닫기를 눌러 닫음');
+    expect(line({ at: at(10, 2, 56), how: 'closed', home: 'ok' })).toBe('달력에서 나감(10:02:56): 닫기를 눌러 닫음, 단축어로 홈 화면으로 보냄');
+    expect(line({ at: at(10, 2, 56), how: 'closed', home: 'Safari.open이 없다' })).toBe('달력에서 나감(10:02:56): 닫기를 눌러 닫음, 홈 화면으로 보내지 못함: Safari.open이 없다');
   });
 
   it('위젯을 그린 때(새 것부터), 마지막 그림, 달력 화면, 넘겨받은 편집, 화면 읽기, 업데이트를 적는다', () => {
