@@ -456,4 +456,74 @@ describe('EventsStore', () => {
     expect(source.writes).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  // 2026-12 점검: 고친 때를 이 기기의 시계로만 적어서, 시계가 늦은 기기에서는 화면에 보이는 항목(다른 기기가 방금 만든 것,
+  // 시계가 앞선 기기가 적은 것)을 고치거나 지워도 "서버의 것이 더 새것"으로 보고 말없이 버렸다(지운 알림이 다시 나타났다).
+  describe('이 기기의 시계가 늦을 때', () => {
+    const seen = (): EventsStore => {
+      const s = make();
+      source.doc = { a1: rec('아이폰에서 만듦', 5000) };
+      source.push({ a1: rec('아이폰에서 만듦', 5000) });
+      return s; // t는 1000: 본 항목의 editedAt(5000)보다 늦다
+    };
+    it('보고 고친 저장은 본 값에 지지 않는다', async () => {
+      const s = seen();
+      s.save('a1', rec('PC에서 고침'));
+      await flushAll();
+      expect(source.doc.a1.text).toBe('PC에서 고침');
+      expect(source.doc.a1.editedAt).toBeGreaterThan(5000);
+      expect(pendingOf(storage)).toEqual({});
+      source.push(source.doc);
+      expect(s.items().a1.text).toBe('PC에서 고침');
+      s.destroy();
+    });
+    it('보고 지운 것은 다시 나타나지 않는다', async () => {
+      const s = seen();
+      s.remove('a1');
+      await flushAll();
+      expect(source.doc.a1).toBeUndefined();
+      expect(pendingOf(storage)).toEqual({});
+      source.push(source.doc);
+      expect(s.items().a1).toBeUndefined();
+      s.destroy();
+    });
+    it('확인된 스냅숏이 본 값을 다시 보여 줘도 보내지 않은 저장을 버리지 않는다', async () => {
+      const s = seen();
+      source.fail = true;
+      s.save('a1', rec('PC에서 고침'));
+      await flushAll();
+      source.push({ a1: rec('아이폰에서 만듦', 5000) });
+      expect(s.items().a1.text).toBe('PC에서 고침');
+      expect(Object.keys(pendingOf(storage))).toEqual(['a1']);
+      s.destroy();
+    });
+    it('방금 올린 값(스냅숏 전)을 다시 고쳐도 그 값에 지지 않는다', async () => {
+      const s = seen();
+      s.save('a1', rec('첫 고침'));
+      await flushAll();
+      s.save('a1', rec('둘째 고침')); // 스냅숏은 아직 5000의 것
+      await flushAll();
+      expect(source.doc.a1.text).toBe('둘째 고침');
+      s.destroy();
+    });
+    it('같은 때에 잇달아 고쳐도 뒤의 것이 남는다', async () => {
+      const s = make();
+      source.push({});
+      s.save('n1', rec('첫'));
+      await flushAll();
+      s.save('n1', rec('둘')); // t는 그대로 1000
+      await flushAll();
+      expect(source.doc.n1.text).toBe('둘');
+      s.destroy();
+    });
+    it('보지 못한 더 새 편집에는 전처럼 진다', async () => {
+      const s = seen();
+      source.doc = { a1: rec('아이폰에서 또 고침', 9000) }; // 스냅숏은 아직 오지 않았다
+      s.save('a1', rec('PC에서 고침'));
+      await flushAll();
+      expect(source.doc.a1.text).toBe('아이폰에서 또 고침');
+      expect(pendingOf(storage)).toEqual({});
+      s.destroy();
+    });
+  });
 });

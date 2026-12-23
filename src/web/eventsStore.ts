@@ -84,7 +84,7 @@ export class EventsStore implements EventsView {
   }
 
   save(id: string, rec: EventRecord): void {
-    const editedAt = this.now();
+    const editedAt = this.stamp(id);
     // 서버에 있던 항목을 고친 것인지 기억한다. 다른 곳에서 그 사이 지웠으면 이 저장으로 되살리지 않는다.
     const prev = this.pending[id];
     const wasNew = prev && prev.change !== 'delete' ? prev.wasNew : !this.knownOnServer(id);
@@ -94,7 +94,7 @@ export class EventsStore implements EventsView {
   }
 
   remove(id: string): void {
-    this.pending[id] = { change: 'delete', editedAt: this.now(), wasNew: false };
+    this.pending[id] = { change: 'delete', editedAt: this.stamp(id), wasNew: false };
     this.changed();
     this.kick();
   }
@@ -196,6 +196,16 @@ export class EventsStore implements EventsView {
       this.syncTimer();
     }
     this.refresh();
+  }
+
+  /**
+   * 고친 때. 이 기기의 시계를 쓰되, 화면에 보이던 그 항목의 값(서버의 것, 방금 올린 것, 보내려던 것)보다는 늘 뒤로 적는다.
+   * 서버는 editedAt이 큰 쪽을 남기므로, 시계가 늦은 기기에서 본 값 위에 한 편집이나 삭제가 그 값에 져서 말없이 사라지지 않게 한다.
+   * 이 기기가 아직 보지 못한 더 새 편집에는 전처럼 진다(트랜잭션이 서버의 지금 값으로 정한다).
+   */
+  private stamp(id: string): number {
+    const seen = Math.max(this.server[id]?.editedAt ?? 0, this.committed.get(id)?.editedAt ?? 0, this.pending[id]?.editedAt ?? 0);
+    return Math.max(this.now(), seen + 1);
   }
 
   /** 서버에 그 항목이 있다고 아는가. 방금 올린 값을 스냅숏보다 먼저 본다. */
