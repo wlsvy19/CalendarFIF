@@ -16,7 +16,8 @@ export function noteFrom(payload: unknown): NoteSpec {
   const tag = str(data.tag) || str(notification.tag);
   // 웹앱 안의 경로만 연다(다른 사이트로 가지 않는다).
   const raw = str(data.url);
-  const url = raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
+  // 주소를 읽는 쪽(URL)은 \를 /로 보고 탭과 줄바꿈을 지우므로, /\나 /<탭>/로 시작하는 것도 //와 같은 다른 사이트의 주소다.
+  const url = /^\/(?![\/\\])[^\t\r\n]*$/.test(raw) ? raw : '/';
   return { title, body, tag, url };
 }
 
