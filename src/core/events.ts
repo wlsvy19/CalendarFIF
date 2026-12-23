@@ -61,11 +61,10 @@ function dayNumber(key: string): number {
 }
 
 const dowOf = (key: string): number => ((dayNumber(key) % 7) + 11) % 7; // 1970-01-01은 목요일(4)
-const daysInMonth = (y: number, m: number): number => {
-  const t = new Date(Date.UTC(2000, m, 0));
-  t.setUTCFullYear(y);
-  return t.getUTCDate();
-};
+// 날짜 객체로 세지 않는다: 2000년(윤년)의 2월 29일을 만든 뒤 해만 바꾸면 평년에서는 3월 1일로 넘어가 2월이 1일까지로 나온다.
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const isLeapYear = (y: number): boolean => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+const daysInMonth = (y: number, m: number): number => (m === 2 && isLeapYear(y) ? 29 : MONTH_DAYS[m - 1]);
 
 // ---- 항목 번호와 읽기 ----
 

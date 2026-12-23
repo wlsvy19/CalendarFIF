@@ -236,3 +236,41 @@ it('반복 없음이면 until과 count를 버린다', () => {
   expect(r.repeat).toEqual({ freq: 'none' });
   expect(occurrences(r, '2026-11-01', '2026-12-01')).toEqual(['2026-11-20']);
 });
+
+// 2026-12 점검: 달의 날 수를 2000년(윤년)의 날짜로 만든 뒤 해만 바꿔 세어서, 평년의 2월이 1일까지인 것으로 나왔다.
+// 그래서 2월의 날짜(2일~28일)에 건 매달·매년 반복이 평년에는 통째로 빠졌다(2월 14일 생일이 윤년에만 나왔다).
+it('매년 반복은 평년의 2월에도 걸린다', () => {
+  const rec = alarm({ date: '2025-02-14', repeat: { freq: 'yearly' } });
+  expect(occurrences(rec, '2025-01-01', '2029-12-31')).toEqual(['2025-02-14', '2026-02-14', '2027-02-14', '2028-02-14', '2029-02-14']);
+  expect(occurrences(alarm({ date: '2025-02-28', repeat: { freq: 'yearly', count: 3 } }), '2025-01-01', '2035-12-31')).toEqual(['2025-02-28', '2026-02-28', '2027-02-28']);
+});
+
+it('매달 반복은 평년의 2월을 건너뛰지 않는다(29일부터는 건너뛴다)', () => {
+  const on = (day: string): string[] => occurrences(alarm({ date: `2026-01-${day}`, repeat: { freq: 'monthly' } }), '2026-01-01', '2026-03-31');
+  expect(on('15')).toEqual(['2026-01-15', '2026-02-15', '2026-03-15']);
+  expect(on('28')).toEqual(['2026-01-28', '2026-02-28', '2026-03-28']);
+  expect(on('29')).toEqual(['2026-01-29', '2026-03-29']);
+  // 윤년의 2월은 29일까지
+  expect(occurrences(alarm({ date: '2028-01-29', repeat: { freq: 'monthly' } }), '2028-01-01', '2028-03-31')).toEqual(['2028-01-29', '2028-02-29', '2028-03-29']);
+  expect(occurrences(alarm({ date: '2028-01-30', repeat: { freq: 'monthly' } }), '2028-01-01', '2028-03-31')).toEqual(['2028-01-30', '2028-03-30']);
+  // 100으로 나뉘는 해는 400으로 나뉠 때만 윤년이다
+  expect(occurrences(alarm({ date: '2100-01-29', repeat: { freq: 'monthly' } }), '2100-01-01', '2100-03-31')).toEqual(['2100-01-29', '2100-03-29']);
+});
+
+it('매달 반복의 횟수는 평년의 2월도 센다', () => {
+  const rec = alarm({ date: '2026-12-10', repeat: { freq: 'monthly', count: 4 } });
+  expect(occurrences(rec, '2026-12-01', '2027-12-31')).toEqual(['2026-12-10', '2027-01-10', '2027-02-10', '2027-03-10']);
+});
+
+it('2월 생일의 카운트다운은 올해나 내년의 그날을 찾는다(다음 윤년이 아니다)', () => {
+  const rec = countdown({ date: '2020-02-14', kind: 'birthday', repeat: { freq: 'yearly' } });
+  expect(countdownStatus(rec, '2026-12-23')).toEqual({ date: '2027-02-14', days: 53, age: 7 });
+  expect(countdownChips({ a: rec }, '2027-02-14')[0]).toMatchObject({ date: '2027-02-14', days: 0 });
+});
+
+it('평년 2월의 매달 알림이 그날 울린다', () => {
+  const rec = alarm({ date: '2026-11-20', time: '09:30', repeat: { freq: 'monthly' } });
+  const hits = alarmTriggers('a', rec, new Date(2027, 1, 20, 0, 0), new Date(2027, 1, 21, 0, 0));
+  expect(hits.map((h) => h.occurrence)).toEqual(['2027-02-20']);
+  expect(eventsByDate({ a: rec }, '2027-02-01', '2027-02-28').has('2027-02-20')).toBe(true);
+});
