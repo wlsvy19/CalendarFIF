@@ -45,6 +45,12 @@ it('미리 알림은 웹앱과 같은 말(하루 전 등)과 그 날짜로 적�
   expect(alarmPopupHtml([{ ...item, advance: 1 }], 'none')).not.toContain('일 뒤');
 });
 
+it('놓친 알림은 날짜와 함께 그렇게 적고, 다른 항목에는 붙이지 않는다', () => {
+  const notes = [...alarmPopupHtml([{ ...item, missed: true }, { ...item, advance: 1, missed: true }, item], 'none').matchAll(/<span class="note">([^<]*)<\/span>/g)].map((m) => m[1]);
+  expect(notes).toEqual(['놓친 알림 · 11월 20일', '놓친 알림 · 하루 전 · 11월 20일']);
+  expect(sanitizeAlarmItems([{ ...item, missed: true }, { ...item, missed: 'x' }])).toEqual([{ ...item, missed: true }, item]);
+});
+
 it('꾸린 앱의 알림 창은 달력 창처럼 개발자 도구를 막는다', () => {
   const packaged = alarmWindowOptions(200, true);
   expect(packaged.webPreferences).toMatchObject({ devTools: false, sandbox: true, contextIsolation: true, nodeIntegration: false });

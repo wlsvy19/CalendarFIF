@@ -14,7 +14,8 @@ export const CH = {
 } as const;
 
 export type AlarmTone = 'none' | 'chime' | 'bell';
-export type AlarmPopupItem = { time: string; text: string; date: string; advance: number };
+/** missed: PC가 잠든 사이 지나가 깨어난 뒤에 보이는 것("놓친 알림"). */
+export type AlarmPopupItem = { time: string; text: string; date: string; advance: number; missed?: true };
 export type Point = { x: number; y: number };
 /** 창 안의 네모(CSS 픽셀, 창의 왼쪽 위 기준). 바탕화면 아이콘이 있는 자리. */
 export type HoleRect = { x: number; y: number; width: number; height: number };

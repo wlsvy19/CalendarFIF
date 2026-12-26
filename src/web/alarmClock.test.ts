@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlarmRecord, EventMap } from '../core/events';
 import type { KeyValueStore } from '../sync/outbox';
-import { FIRED_KEY, startAlarmClock } from './alarmClock';
+import { FIRED_KEY, MISSED_MAX_COUNT, startAlarmClock } from './alarmClock';
 import type { EventsView } from './eventsStore';
 
 const mem = (): KeyValueStore & { data: Map<string, string> } => {
@@ -206,5 +206,116 @@ describe('startAlarmClock', () => {
     clock.check();
     expect(onRing).toHaveBeenCalledTimes(1);
     clock.stop();
+  });
+});
+
+describe('놓친 알림(잠든 사이 지나간 것)', () => {
+  const SETTLE = 30_000;
+  const startPc = (storage: KeyValueStore = mem()) => {
+    const onRing = vi.fn();
+    const onMissed = vi.fn();
+    const doc = fakeDoc() as unknown as Document;
+    const clock = startAlarmClock({ view, storage, now: () => t, onRing, onMissed, setTimer, clearTimer, doc });
+    /** 그때 깨어나 확인하고, 기다린 뒤 다시 확인한다. */
+    const wake = (when: number) => { t = when; clock.check(); t += SETTLE; clock.check(); };
+    return { clock, onRing, onMissed, wake, keys: () => onMissed.mock.calls.map((c) => (c[0] as { key: string }[]).map((x) => x.key)) };
+  };
+
+  it('깨어나고 30초 뒤에 한 번만 보이고, 울리지는 않는다. 다시 잠들었다 깨거나 앱을 다시 켜도 또 보이지 않는다', () => {
+    const storage = mem();
+    const pc = startPc(storage);
+    t = at('2026-11-20', 11, 0);
+    pc.clock.check();
+    expect(pc.onMissed).not.toHaveBeenCalled();
+    expect(timers.map((x) => x.ms)).toEqual([SETTLE]);
+    t += SETTLE;
+    pc.clock.check();
+    pc.clock.check();
+    expect(pc.keys()).toEqual([['a1@2026-11-20@0']]);
+    pc.wake(at('2026-11-20', 15, 0));
+    pc.clock.stop();
+    const again = startPc(storage);
+    again.wake(at('2026-11-20', 18, 0));
+    expect([pc.onMissed.mock.calls.length, pc.onRing.mock.calls.length, again.onMissed.mock.calls.length, again.onRing.mock.calls.length]).toEqual([1, 0, 0, 0]);
+    again.clock.stop();
+  });
+
+  it('10분까지는 울리고 그보다 늦은 것만 놓친 알림이다. 둘 다에 나오지 않는다', () => {
+    items = { late: alarm('2026-11-20', '09:49'), edge: alarm('2026-11-20', '09:50'), soon: alarm('2026-11-20', '09:55') };
+    const pc = startPc();
+    pc.wake(at('2026-11-20', 10, 0));
+    expect(pc.onRing.mock.calls.flatMap((c) => c[0].map((x: { id: string }) => x.id))).toEqual(['edge', 'soon']);
+    expect(pc.keys()).toEqual([['late@2026-11-20@0']]);
+    pc.clock.stop();
+  });
+
+  it('잠들기 전에 이미 울린 것은 보이지 않는다', () => {
+    const pc = startPc();
+    t = at('2026-11-20', 9, 0);
+    pc.clock.check();
+    pc.wake(at('2026-11-20', 12, 0));
+    expect([pc.onRing.mock.calls.length, pc.onMissed.mock.calls.length]).toEqual([1, 0]);
+    pc.clock.stop();
+  });
+
+  it('하루보다 오래된 것은 보이지 않고, 많으면 가장 최근 것만 보인다', () => {
+    items = { daily: { ...alarm('2026-11-01', '09:00'), repeat: { freq: 'daily' } } };
+    const pc = startPc();
+    t = at('2026-11-20', 9, 0);
+    pc.clock.check();
+    pc.wake(at('2026-11-23', 8, 0)); // 사흘 동안 잠들었다: 21일 것은 버리고 22일 것만
+    expect(pc.keys()).toEqual([['daily@2026-11-22@0']]);
+    items = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`m${i}`, alarm('2026-11-23', `10:${String(i).padStart(2, '0')}`)]));
+    pc.wake(at('2026-11-23', 12, 0));
+    expect(pc.keys()[1]).toHaveLength(MISSED_MAX_COUNT);
+    expect(pc.keys()[1].at(-1)).toBe('m29@2026-11-23@0');
+    pc.wake(at('2026-11-23', 14, 0));
+    expect(pc.onMissed).toHaveBeenCalledTimes(2); // 넘쳐서 버린 것도 다시 나오지 않는다
+    pc.clock.stop();
+  });
+
+  it('기다리는 동안 다른 기기에서 완료하거나 지운 것이 들어오면 보이지 않고, 잠든 사이 만든 것은 보인다', () => {
+    const pc = startPc();
+    t = at('2026-11-20', 11, 0);
+    pc.clock.check();
+    items = { a1: { ...alarm('2026-11-20', '09:00'), done: true }, b1: alarm('2026-11-20', '10:00', '폰에서 만든 것') };
+    for (const fn of [...listeners]) fn();
+    t += SETTLE;
+    pc.clock.check();
+    expect(pc.keys()).toEqual([['b1@2026-11-20@0']]);
+    pc.clock.stop();
+  });
+
+  it('깨어 있을 때 지난 시각으로 만든 알림이나, 앱을 켜기 전에 지난 알림은 놓친 알림이 아니다', () => {
+    t = at('2026-11-20', 12, 0);
+    const pc = startPc(); // 09:00 것은 앱을 켜기 전에 지났다
+    items = { ...items, b1: alarm('2026-11-20', '10:00') };
+    for (const fn of [...listeners]) fn();
+    for (let i = 0; i < 30; i += 1) { t += 60_000; pc.clock.check(); }
+    expect([pc.onRing.mock.calls.length, pc.onMissed.mock.calls.length]).toEqual([0, 0]);
+    pc.clock.stop();
+  });
+
+  it('기다리는 동안 다시 잠들면 두 번의 사이를 합쳐 한 번에 보인다', () => {
+    items = { a1: alarm('2026-11-20', '09:00'), b1: alarm('2026-11-20', '13:00') };
+    const pc = startPc();
+    t = at('2026-11-20', 11, 0);
+    pc.clock.check();
+    pc.wake(at('2026-11-20', 15, 0));
+    expect(pc.keys()).toEqual([['a1@2026-11-20@0', 'b1@2026-11-20@0']]);
+    pc.clock.stop();
+  });
+
+  it('놓친 알림을 보이는 쪽이 던져도 제때 울릴 것은 울리고 다음 타이머를 건다', () => {
+    items = { a1: alarm('2026-11-20', '09:00'), b1: alarm('2026-11-20', '11:01') };
+    const pc = startPc();
+    pc.onMissed.mockImplementation(() => { throw new Error('창 오류'); });
+    t = at('2026-11-20', 11, 0);
+    pc.clock.check();
+    t = at('2026-11-20', 11, 1);
+    expect(() => pc.clock.check()).toThrow('창 오류');
+    expect(pc.onRing).toHaveBeenCalledTimes(1);
+    expect(timers).toHaveLength(1);
+    pc.clock.stop();
   });
 });

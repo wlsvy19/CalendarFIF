@@ -578,6 +578,25 @@ it('PC 앱은 울린 알림을 알림 창으로 보내고 화면 안 알림 상�
   }
 });
 
+it('PC 앱은 잠든 사이 지나간 알림을 깨어난 뒤 놓친 알림으로 소리 없이 한 번 보낸다', async () => {
+  const mountMain = await loadMain();
+  vi.useFakeTimers({ now: new Date(2026, 10, 20, 8, 0), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  eventsFeed.items = { a1: { type: 'alarm', date: '2026-11-20', text: '약', done: false, repeat: { freq: 'none' }, time: '09:00', advance: [0], editedAt: 1, editedBy: 'dev' } };
+  try {
+    const before = bridge.calls.length;
+    const sent = () => bridge.calls.slice(before).filter((c) => c[0] === 'showAlarms');
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountMain(root, { uid: 'u-missed', email: 'a@example.com' });
+    vi.setSystemTime(new Date(2026, 10, 20, 11, 0)); // 세 시간 잠들었다
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(sent()).toEqual([['showAlarms', [{ time: '09:00', text: '약', date: '2026-11-20', advance: 0, missed: true }], 'none']]);
+  } finally {
+    vi.useRealTimers();
+    eventsFeed.items = {};
+  }
+});
+
 // 아래는 웹앱 모드로 main을 다시 불러 시험한다. 앞의 PC 앱 시험들이 쓰는 모듈을 바꾸므로 이 파일의 끝에 둔다.
 async function startWeb(uid: string) {
   vi.resetModules();

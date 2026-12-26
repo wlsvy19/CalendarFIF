@@ -21,7 +21,8 @@ import { OPEN_MESSAGE } from '../push/sw';
 import type { PushSectionDeps } from './ui/pushSection';
 import { FirestoreEventsSource } from '../sync/firestoreEvents';
 import { loadAppearance, saveAppearance, applyAppearance, applyDeskTheme, type Appearance } from './appearance';
-import type { SettingsPage } from '../desktop/api';
+import type { AlarmPopupItem, SettingsPage } from '../desktop/api';
+import type { AlarmTrigger } from '../core/events';
 import { getBridge } from './desktop/bridge';
 import { mountAdjust } from './desktop/adjust';
 import { makeDraggable, sessionMemory } from './desktop/dragSheet';
@@ -754,14 +755,17 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
   // 알림 시계: 시각이 된 알림을 화면 안 알림으로 띄우고 소리를 낸다(PC 앱은 별도 알림 창으로 보낸다).
   // 소리는 울리는 때의 설정을 읽는다(열려 있는 동안 설정이 바뀔 수 있다).
   const banners: Array<{ destroy(): void }> = [];
+  const popupItem = (x: AlarmTrigger): AlarmPopupItem => ({ time: x.time, text: x.text, date: x.occurrence, advance: x.advance });
   const alarmClock = startAlarmClock({
     view: events,
     storage: storage.store,
+    // 놓친 알림은 PC 앱에서만, 소리 없이 보인다. 웹앱은 닫혀 있는 것이 보통이고 아이폰은 푸시나 Scriptable이 이미 알렸을 수 있다.
+    onMissed: bridge ? (triggers) => bridge.showAlarms(triggers.map((x) => ({ ...popupItem(x), missed: true })), 'none') : undefined,
     onRing: (triggers) => {
       const tone = prefs?.alarmTone ?? appearance?.alarmTone ?? 'none';
       if (bridge) {
         // PC 앱: 맨 위의 별도 알림 창이 글을 보여 주고 소리도 낸다.
-        bridge.showAlarms(triggers.map((x) => ({ time: x.time, text: x.text, date: x.occurrence, advance: x.advance })), tone);
+        bridge.showAlarms(triggers.map(popupItem), tone);
         return;
       }
       // 이 기기로 푸시 알림이 오고 알림 서버가 살아 있으면 화면 안 알림은 띄우지 않는다(같은 알림이 두 번 보이지 않게).

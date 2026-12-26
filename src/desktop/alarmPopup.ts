@@ -58,7 +58,7 @@ export function sanitizeAlarmItems(input: unknown): AlarmPopupItem[] {
     if (typeof text !== 'string' || text.length < 1 || text.length > 200) continue;
     if (!realDate(date)) continue;
     if (typeof advance !== 'number' || !ADVANCE_DAYS.includes(advance)) continue;
-    out.push({ time, text, date, advance });
+    out.push({ time, text, date, advance, ...(raw.missed === true ? { missed: true as const } : {}) });
   }
   return out;
 }
@@ -96,17 +96,18 @@ const play = () => { try {
 requestAnimationFrame(() => setTimeout(play, 0));
 `;
 
-/** 미리 알림의 말(웹앱의 알림 상자와 같은 ADVANCE_LABELS)과 그 날짜. 당일은 적지 않는다. */
-function advanceNote(i: AlarmPopupItem): string {
-  if (i.advance <= 0) return '';
+/** 미리 알림의 말(웹앱의 알림 상자와 같은 ADVANCE_LABELS)과 그 날짜. 당일은 적지 않는다. 놓친 알림은 어제 것일 수 있어 늘 날짜를 적는다. */
+function itemNote(i: AlarmPopupItem): string {
+  if (i.advance <= 0 && !i.missed) return '';
   const [, m, d] = i.date.split('-').map(Number);
-  return `${ADVANCE_LABELS[i.advance] ?? `${i.advance}일 전`} · ${m}월 ${d}일`;
+  const early = i.advance > 0 ? [ADVANCE_LABELS[i.advance] ?? `${i.advance}일 전`] : [];
+  return [...(i.missed ? ['놓친 알림'] : []), ...early, `${m}월 ${d}일`].join(' · ');
 }
 
 export function alarmPopupHtml(items: AlarmPopupItem[], tone: AlarmTone): string {
   const rows = items
     .map((i) => {
-      const note = advanceNote(i);
+      const note = itemNote(i);
       const early = note ? `<span class="note">${escapeHtml(note)}</span>` : '';
       return `<li><b>${escapeHtml(i.time)}</b><span class="text">${escapeHtml(i.text)}</span>${early}</li>`;
     })
