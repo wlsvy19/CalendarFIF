@@ -24,6 +24,7 @@ export function resolveRuntime(p: { env: Record<string, string | undefined>; isP
     statusDir: smoke && env.CALFIF_PROFILE_DIR ? dirname(env.CALFIF_PROFILE_DIR) : null,
     smoke,
     emulator,
-    manageLoginItem: p.isPackaged && !smoke && !emulator,
+    // 시작 프로그램과 시작 메뉴 바로 가기를 관리하는가. 프로필을 따로 준 실행은 시험이므로 관리하지 않는다(2026-12-26 오너 결정 C3).
+    manageLoginItem: p.isPackaged && !smoke && !emulator && !env.CALFIF_PROFILE_DIR,
   };
 }

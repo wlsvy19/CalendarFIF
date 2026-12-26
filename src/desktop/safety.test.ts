@@ -74,12 +74,15 @@ describe('시험ㆍ개발 실행은 사용자의 PC를 바꾸지 않는다', () 
     ...smoke.map((env) => [`시험 ${env.CALFIF_SMOKE}`, { env, isPackaged: true, emulatorBuild: false }] as const),
     ['에뮬레이터 실행', { env: { CALFIF_EMU: '1' }, isPackaged: true, emulatorBuild: false }] as const,
     ['에뮬레이터용으로 꾸린 앱', { env: {}, isPackaged: true, emulatorBuild: true }] as const,
+    ['프로필을 따로 준 꾸린 앱', { env: { CALFIF_PROFILE_DIR: 'tmp-profile' }, isPackaged: true, emulatorBuild: false }] as const,
     ['꾸리지 않은 개발 실행', { env: {}, isPackaged: false, emulatorBuild: false }] as const,
   ])('%s: 시작 프로그램도 바로 가기도 손대지 않는다', (_name, p) => {
     const { manageLoginItem: manage } = resolveRuntime({ ...base, ...p });
-    for (const saved of [null, true, false]) for (const system of [null, true, false]) expect(startupAction({ manage, saved, system })).toEqual({ register: null, save: null });
-    const io = { readTarget: vi.fn(() => null), write: vi.fn(() => true) };
-    expect(ensureStartMenuShortcut({ manage, appData: base.appData, exePath: 'app.exe' }, io)).toBe('skipped');
+    const claimable = vi.fn(() => true);
+    for (const saved of [null, true, false]) for (const system of [null, true, false]) expect(startupAction({ manage, saved, system, claimable })).toEqual({ register: null, save: null });
+    expect(claimable).not.toHaveBeenCalled(); // 레지스트리도 읽지 않는다
+    const io = { readTarget: vi.fn(() => null), exists: vi.fn(() => false), write: vi.fn(() => true) };
+    expect(ensureStartMenuShortcut({ manage, loginItem: true, appData: base.appData, exePath: 'app.exe' }, io)).toBe('skipped');
     expect([io.readTarget, io.write].map((f) => f.mock.calls.length)).toEqual([0, 0]);
   });
 

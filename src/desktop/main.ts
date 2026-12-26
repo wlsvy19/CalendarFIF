@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Menu, app, dialog, globalShortcut, ipcMain, protocol, shell } from 'electron';
 import { CH, type SystemPatch, type SystemState } from './api';
@@ -5,10 +6,11 @@ import { HotkeyManager } from './hotkeys';
 import { showAlarmWindow } from './alarmWindow';
 import { handleAlarm, parseBool, parseDrag, parsePoint, parseSystemPatch } from './ipc';
 import type { MenuAction, MenuState } from './menu';
+import { readRunValue } from './runKey';
 import { resolveRuntime } from './runtime';
 import { guardLoginItem, runSmoke } from './smoke';
 import { ensureStartMenuShortcut } from './startMenu';
-import { startupAction, tryLoginItem } from './startup';
+import { mayClaim, programOf, startupAction, tryLoginItem } from './startup';
 import { buildMenu, createTray, destroyTray, refreshTray } from './tray';
 import {
   beginDrag, dragTo, setPassThrough, events, finishAdjust, getSettings, getWindow, installSecurity, isFromWindow, isHidden, keepBottom, markQuitting, registerAppProtocol,
@@ -49,6 +51,48 @@ function loginItemOn(): boolean | null {
   } catch {
     return getSettings().startWithWindows;
   }
+}
+
+// 시작 프로그램이 이 실행 파일로 걸려 있는가. 읽지 못하면 아니라고 본다(바로 가기를 가져가지 않는 쪽).
+function isLoginItem(): boolean {
+  try {
+    return app.getLoginItemSettings().openAtLogin;
+  } catch {
+    return false;
+  }
+}
+
+// 다른 자리의 앱이 시작 프로그램에 걸려 있으면 가져가지 않는다. Electron은 자기 실행 파일의 항목만 알려 주어 레지스트리를 직접 읽는다.
+// 이름은 Electron이 쓰는 것(electron.app.<앱 이름>)이다. 읽지 못하면 건드리지 않고 다음 시작에 다시 본다.
+function loginItemClaimable(): boolean {
+  try {
+    const command = readRunValue(`electron.app.${app.getName()}`);
+    return mayClaim(command === null ? null : programOf(command), process.execPath, existsSync);
+  } catch (e) {
+    console.error(`Windows 시작 프로그램을 읽지 못해 그대로 둔다: ${String(e)}`);
+    return false;
+  }
+}
+
+// Windows 검색에 나오도록 시작 메뉴에 바로 가기를 둔다(꾸린 앱의 실제 실행에서만).
+function syncShortcut(): void {
+  ensureStartMenuShortcut({ manage: rt.manageLoginItem, loginItem: rt.manageLoginItem && isLoginItem(), appData: app.getPath('appData'), exePath: process.execPath }, {
+    readTarget: (path) => {
+      try {
+        return shell.readShortcutLink(path).target;
+      } catch {
+        return null;
+      }
+    },
+    exists: existsSync,
+    write: (path, target) => {
+      try {
+        return shell.writeShortcutLink(path, 'create', { target, description: 'CalendarFIF 달력' });
+      } catch {
+        return false;
+      }
+    },
+  });
 }
 
 const menuState = (): MenuState => ({
@@ -103,6 +147,8 @@ function applySystem(patch: SystemPatch): SystemState {
   // 걸지 못하면 저장하지 않는다. 돌려주는 상태의 값이 요청과 다르므로 화면이 알 수 있다.
   if (patch.startWithWindows !== undefined && rt.manageLoginItem && setLoginItem(patch.startWithWindows)) next.startWithWindows = patch.startWithWindows;
   updateSettings(next);
+  // 사용자가 이 앱에서 직접 켰으면 이쪽이 쓰는 앱이다. 바로 가기도 이쪽으로 맞춘다.
+  if (next.startWithWindows === true) syncShortcut();
   applyHotkeys();
   refresh();
   return systemState();
@@ -173,28 +219,13 @@ if (!app.requestSingleInstanceLock()) {
     });
     startDesktopWindow(rt, join(__dirname, 'preload.cjs'), join(__dirname, 'iconWorker.cjs'));
     // 꾸린 앱의 실제 실행이면 시작할 때마다 본다. 켜 두었는데 이 실행 파일로 걸려 있지 않으면(폴더를 옮김) 다시 건다.
-    const startup = startupAction({ manage: rt.manageLoginItem, saved: getSettings().startWithWindows, system: loginItemOn() });
+    // 다른 자리에 아직 있는 앱이 걸려 있으면 그대로 둔다.
+    const startup = startupAction({ manage: rt.manageLoginItem, saved: getSettings().startWithWindows, system: loginItemOn(), claimable: loginItemClaimable });
     // 걸지 못하면 저장하지 않아 다음 시작에 다시 시도한다.
     if (startup.register === null || setLoginItem(startup.register)) {
       if (startup.save !== null) updateSettings({ startWithWindows: startup.save });
     }
-    // Windows 검색에 나오도록 시작 메뉴에 바로 가기를 둔다(꾸린 앱의 실제 실행에서만).
-    ensureStartMenuShortcut({ manage: rt.manageLoginItem, appData: app.getPath('appData'), exePath: process.execPath }, {
-      readTarget: (path) => {
-        try {
-          return shell.readShortcutLink(path).target;
-        } catch {
-          return null;
-        }
-      },
-      write: (path, target) => {
-        try {
-          return shell.writeShortcutLink(path, 'create', { target, description: 'CalendarFIF 달력' });
-        } catch {
-          return false;
-        }
-      },
-    });
+    syncShortcut();
     applyHotkeys();
     events.onChange = refresh;
     events.onPageGone = () => {
