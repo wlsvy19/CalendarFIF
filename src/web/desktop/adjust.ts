@@ -18,7 +18,9 @@ export function mountAdjust(root: HTMLElement, bridge: CalfifDesktop): { destroy
 
   overlay.addEventListener('pointerdown', (e) => {
     const target = e.target as Element;
-    const kind = target.classList.contains('adjust-move') ? 'move' : target.classList.contains('adjust-handle') ? (target.getAttribute('data-kind') as DragKind) : null;
+    // 안내 막대도 단추만 빼고는 끌어 옮기는 자리다(2026-12-28 사용자).
+    const move = target.classList.contains('adjust-move') || (target.closest('.adjust-bar') !== null && !target.closest('button'));
+    const kind = move ? 'move' : target.classList.contains('adjust-handle') ? (target.getAttribute('data-kind') as DragKind) : null;
     if (!kind) return;
     drag = { kind, x: e.screenX, y: e.screenY, id: e.pointerId };
     bridge.dragStart();

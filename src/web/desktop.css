@@ -397,6 +397,7 @@
   color: var(--ink);
   font-size: 13px;
   box-shadow: 0 4px 16px var(--shadow);
+  cursor: move;
 }
 :root.desk .adjust-hint { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :root.desk .adjust-bar button {

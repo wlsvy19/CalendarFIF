@@ -30,3 +30,19 @@ it('Esc는 취소하고, 다른 포인터의 움직임과 포인터를 잃은 �
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   expect(bridge.calls.length).toBe(3);
 });
+
+it('안내 막대(글과 빈 자리)를 끌어도 창이 옮겨지고, 막대의 단추에서는 끌기가 시작되지 않는다', () => {
+  const root = document.createElement('div');
+  const bridge = new FakeBridge();
+  mountAdjust(root, bridge);
+  const ev = (type: string, el: Element, x: number, y: number) => el.dispatchEvent(new PointerEvent(type, { screenX: x, screenY: y, pointerId: 1, bubbles: true }));
+  for (const name of ['.adjust-bar', '.adjust-hint']) {
+    bridge.calls.length = 0;
+    const el = root.querySelector(name)!;
+    ev('pointerdown', el, 100, 20); ev('pointermove', el, 140, 35); ev('pointerup', el, 140, 35); ev('pointermove', el, 200, 90);
+    expect(bridge.calls, name).toEqual([['dragStart'], ['drag', 'move', 40, 15]]);
+  }
+  bridge.calls.length = 0;
+  for (const b of root.querySelectorAll('button')) { ev('pointerdown', b, 10, 10); ev('pointermove', b, 60, 60); ev('pointerup', b, 60, 60); }
+  expect(bridge.calls).toEqual([]);
+});

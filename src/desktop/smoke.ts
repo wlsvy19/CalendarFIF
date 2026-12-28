@@ -787,6 +787,24 @@ async function bounds(rt: Runtime): Promise<Result> {
   await until(() => !windowState.adjusting, 3000);
   const escReleased = !globalShortcut.isRegistered('Escape'); // 끝나면 다른 앱이 Esc를 쓸 수 있다
 
+  // 위쪽의 안내 막대를 마우스로 끌면 창이 그만큼 옮겨진다(2026-12-28 사용자). 이 창에만 보내는 입력이라 사용자의 마우스는 움직이지 않는다.
+  startAdjust();
+  await overlayOpen(true);
+  const hint = (await js(win, "(() => { const r = document.querySelector('.adjust-hint').getBoundingClientRect(); return { x: Math.round(r.left + 60), y: Math.round(r.top + r.height / 2) }; })()")) as { x: number; y: number };
+  const barFrom = rectOf(win.getBounds());
+  const mouse = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', dx: number, dy: number) =>
+    win.webContents.sendInputEvent({ type, button: 'left', clickCount: 1, x: hint.x, y: hint.y, globalX: barFrom.x + hint.x + dx, globalY: barFrom.y + hint.y + dy, modifiers: type === 'mouseMove' ? ['leftbuttondown'] : [] });
+  mouse('mouseDown', 0, 0);
+  mouse('mouseMove', -40, 0);
+  mouse('mouseMove', -90, 0);
+  await until(() => win.getBounds().x === barFrom.x - 90, 3000);
+  mouse('mouseUp', -90, 0);
+  const barMoved = { from: barFrom, to: rectOf(win.getBounds()) };
+  const barDragged = barMoved.to.x === barFrom.x - 90 && barMoved.to.width === barFrom.width;
+  await send('adjustDone(false)');
+  await until(() => !windowState.adjusting, 3000);
+  await until(() => win.getBounds().x === initial.x, 3000);
+
   startAdjust();
   await send('dragStart()');
   await send("drag('se', -200, -100)");
@@ -803,7 +821,7 @@ async function bounds(rt: Runtime): Promise<Result> {
   const reloaded = resolveBounds(saved.settings.bounds, displays);
   const fields = {
     layoutKey: key, initial, offscreen, cancelled, cancelRestored: same(cancelled, initial), applied, savedBounds, reloaded,
-    settingsStatus: saved.status, alwaysOnTop: [topDuring, topAfter], atBottomAfter, loginItemCalls, overlayShown, overlayClosedAfterCancel, overlayClosedAfterApply, escSent, escCancelled, escReleased, escAfterApply: globalShortcut.isRegistered('Escape'),
+    settingsStatus: saved.status, alwaysOnTop: [topDuring, topAfter], atBottomAfter, loginItemCalls, overlayShown, overlayClosedAfterCancel, overlayClosedAfterApply, barMoved, escSent, escCancelled, escReleased, escAfterApply: globalShortcut.isRegistered('Escape'),
   };
   const checks = {
     initialIsDefault: same(initial, defaultBounds(displays)),
@@ -812,7 +830,7 @@ async function bounds(rt: Runtime): Promise<Result> {
     appliedWidth: applied.width === initial.width - 200 && applied.height === initial.height - 100,
     savedMatches: same(applied, savedBounds), reloadedMatches: same(applied, reloaded),
     alwaysOnTop: topDuring === true && topAfter === false, atBottomAfter,
-    overlay: overlayShown && overlayClosedAfterCancel && overlayClosedAfterApply, escCancelled, escReleased: escReleased && !globalShortcut.isRegistered('Escape'), loginItemCalls: loginItemCalls === 0,
+    overlay: overlayShown && overlayClosedAfterCancel && overlayClosedAfterApply, barDragged, escCancelled, escReleased: escReleased && !globalShortcut.isRegistered('Escape'), loginItemCalls: loginItemCalls === 0,
   };
   return { fields, checks };
 }
