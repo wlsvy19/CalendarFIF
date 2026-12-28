@@ -2,7 +2,8 @@ import { acceleratorFromKey } from '../../core/accelerator';
 import { PALETTE } from '../../core/color';
 import type { Layout } from '../../core/layout';
 import type { CalfifDesktop, Hotkey, SettingsPage } from '../../desktop/api';
-import type { Appearance, Bullet } from '../appearance';
+import { appearanceVars, type Appearance, type Bullet } from '../appearance';
+import { applySkin, SKINS } from '../skins';
 import { accountSection, type AccountProps, type AccountSection } from '../ui/settings';
 import { makeDraggable, sessionMemory } from './dragSheet';
 import { playDoneTone } from './tone';
@@ -21,6 +22,7 @@ type Props = {
 const PAGES: { id: SettingsPage; name: string }[] = [
   { id: 'calendar', name: '캘린더' },
   { id: 'cell', name: '셀' },
+  { id: 'theme', name: '테마' },
   { id: 'font', name: '글꼴 및 색상' },
   { id: 'advanced', name: '고급' },
   { id: 'account', name: '계정' },
@@ -123,6 +125,17 @@ function rangeInput(label: string, min: number, max: number, step: number, value
   return input;
 }
 
+/** 테마 카드의 작은 달력 그림. 색은 카드에 건 --desk-* 변수가, 모서리와 선은 data-skin이 정한다(desktop.css의 .skin-shot). */
+function skinShot(id: string): HTMLElement {
+  const shot = el('span', 'skin-shot');
+  shot.dataset.skin = id;
+  shot.setAttribute('aria-hidden', 'true');
+  shot.innerHTML = `<span class="shot-bar"><b>12월</b><i></i></span><span class="shot-grid">${
+    [7, 8, 9, 10, 11, 12].map((d) => `<span class="shot-cell${d === 9 ? ' today' : ''}${d === 12 ? ' rest' : ''}"><b>${d}</b>${d === 8 || d === 9 ? '<i></i><i></i>' : ''}</span>`).join('')
+  }</span>`;
+  return shot;
+}
+
 export function mountDesktopSettings(
   root: HTMLElement,
   props: Props,
@@ -150,14 +163,18 @@ export function mountDesktopSettings(
   notice.setAttribute('role', 'status');
   notice.hidden = true;
 
-  const set = <K extends keyof Appearance>(key: K, value: Appearance[K]): void => {
-    cur = { ...cur, [key]: value, ...(key === 'bullet' ? { bulletPicked: true } : {}) };
+  const put = (next: Appearance): void => {
+    cur = next;
     const stored = props.onAppearance(cur);
     notice.textContent = stored === false ? SAVE_FAILED : '';
     notice.hidden = stored !== false;
   };
+  const set = <K extends keyof Appearance>(key: K, value: Appearance[K]): void =>
+    put({ ...cur, [key]: value, ...(key === 'bullet' ? { bulletPicked: true } : {}) });
+  // 테마를 고르면 다른 쪽에 이미 그려 둔 칸(색, 투명도, 그림자)도 새 값으로 다시 보인다.
+  const repaint: (() => void)[] = [];
 
-  const rows: Record<SettingsPage, HTMLElement[]> = { calendar: [], cell: [], font: [], advanced: [], account: [] };
+  const rows: Record<SettingsPage, HTMLElement[]> = { calendar: [], cell: [], theme: [], font: [], advanced: [], account: [] };
   const add = (page: SettingsPage, row: Row): Row => {
     rows[page].push(row.root);
     return row;
@@ -165,7 +182,9 @@ export function mountDesktopSettings(
 
   const toggleRow = (page: SettingsPage, label: string, key: 'monthGap' | 'weekNumbers' | 'shadow' | 'titleBar' | 'holidays' | 'lunar' | 'solarTerms' | 'doneToBottom' | 'showDone' | 'showRestDays' | 'showAlarmTime', help?: string): Row => {
     const row = add(page, makeRow(label));
-    row.ctl.append(switchInput(label, cur[key], (on) => set(key, on)));
+    const input = switchInput(label, cur[key], (on) => set(key, on));
+    row.ctl.append(input);
+    repaint.push(() => (input.checked = cur[key]));
     if (help) row.help(help);
     return row;
   };
@@ -221,8 +240,38 @@ export function mountDesktopSettings(
     if (v !== 'none') playTone(v as 'chime' | 'bell');
   }));
 
+  // 테마 쪽: 카드를 누르면 바로 바뀐다. 카드의 그림은 고르면 될 모습이고, 기본값 카드에는 테마를 쓰기 전의 내 색이 보인다.
+  const skinRow = add('theme', makeRow('테마'));
+  skinRow.root.classList.add('skin-row');
+  skinRow.help('테마를 고른 뒤에도 글꼴 및 색상에서 색을 고칠 수 있습니다. 기본값을 고르면 전에 쓰던 색으로 돌아갑니다.');
+  const cards = el('div', 'skin-cards');
+  cards.setAttribute('role', 'radiogroup');
+  cards.setAttribute('aria-label', '테마');
+  for (const skin of SKINS) {
+    const card = el('label', 'skin-card');
+    const input = el('input');
+    input.type = 'radio';
+    input.name = 'skin';
+    input.value = skin.id;
+    input.addEventListener('change', () => {
+      if (!input.checked) return;
+      put(applySkin(cur, skin.id));
+      for (const paint of repaint) paint();
+    });
+    const shot = skinShot(skin.id);
+    card.append(input, shot, el('span', 'skin-name', skin.label), el('span', 'skin-note', skin.note));
+    cards.append(card);
+    repaint.push(() => {
+      input.checked = cur.skin === skin.id;
+      for (const [name, value] of Object.entries(appearanceVars(applySkin(cur, skin.id)))) shot.style.setProperty(name, value);
+    });
+  }
+  skinRow.ctl.append(cards);
+  const brightness = add('theme', makeRow('밝기'));
+  brightness.ctl.append(radioGroup('밝기', [['system', '시스템 설정'], ['light', '라이트'], ['dark', '다크']], cur.theme, (v) => set('theme', v as Appearance['theme'])));
+  brightness.help('메모 편집 화면과 설정 창의 밝기입니다. 테마와 따로 고릅니다.');
+
   // 글꼴 및 색상 쪽
-  add('font', makeRow('테마')).ctl.append(radioGroup('테마', [['system', '시스템 설정'], ['light', '라이트'], ['dark', '다크']], cur.theme, (v) => set('theme', v as Appearance['theme'])));
   const hexCommits: (() => boolean)[] = [];
   const colorRow = (label: string, get: () => string, put: (hex: string) => void, withNone: boolean, extra?: HTMLElement): void => {
     const row = add('font', makeRow(label));
@@ -294,6 +343,7 @@ export function mountDesktopSettings(
     if (extra) row.ctl.append(extra);
     row.root.append(picker);
     paint();
+    repaint.push(paint);
   };
   const fontRow = (label: string, key: 'calendarFont' | 'memoFont', min: number, max: number): void => {
     const size = selectInput(`${label} 크기`, numberOptions(min, max, 'px'), String(cur[key].size), (v) => set(key, { ...cur[key], size: Number(v) }));
@@ -312,9 +362,14 @@ export function mountDesktopSettings(
   plainColor('절기 텍스트 색상', 'termInk');
   const transparency = add('font', makeRow('투명도'));
   const transparencyValue = el('span', 'srow-value', `${cur.transparency}%`);
+  const transparencyRange = rangeInput('투명도', 0, 100, 5, cur.transparency, (v) => set('transparency', v), (v) => (transparencyValue.textContent = `${v}%`));
+  repaint.push(() => {
+    transparencyRange.value = String(cur.transparency);
+    transparencyValue.textContent = `${cur.transparency}%`;
+  });
   transparency.ctl.append(
     el('span', 'srow-end', '단색'),
-    rangeInput('투명도', 0, 100, 5, cur.transparency, (v) => set('transparency', v), (v) => (transparencyValue.textContent = `${v}%`)),
+    transparencyRange,
     el('span', 'srow-end', '완전 투명'),
     transparencyValue,
   );
@@ -481,6 +536,8 @@ export function mountDesktopSettings(
   let shown: SettingsPage = props.page ?? 'calendar';
   function showPage(page: SettingsPage): void {
     shown = page;
+    scrim.classList.toggle('clear', page === 'theme'); // 테마를 고르는 동안은 달력을 어둡게 덮지 않아 진짜 모습이 보인다
+    if (page === 'theme') for (const paint of repaint) paint(); // 다른 쪽에서 고친 색을 카드의 그림에 반영한다
     for (const { id } of PAGES) {
       const on = id === page;
       const tabButton = tabs.get(id)!;

@@ -25,7 +25,7 @@ export type HotkeyState = 'ok' | 'off' | 'taken' | 'invalid';
 export type SystemSettings = { hideHotkey: Hotkey; contentHotkey: Hotkey; startWithWindows: boolean | null };
 export type SystemPatch = { hideHotkey?: Hotkey; contentHotkey?: Hotkey; startWithWindows?: boolean };
 export type SystemState = { settings: SystemSettings; hotkeys: { hide: HotkeyState; content: HotkeyState }; canStartWithWindows: boolean };
-export type SettingsPage = 'calendar' | 'cell' | 'font' | 'advanced' | 'account';
+export type SettingsPage = 'calendar' | 'cell' | 'theme' | 'font' | 'advanced' | 'account';
 export type DesktopCommand =
   | { type: 'today' }
   | { type: 'openSettings'; page?: SettingsPage }

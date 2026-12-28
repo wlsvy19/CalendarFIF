@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../appearance';
+import { applySkin } from '../skins';
 import { FakeBridge } from './fakeBridge';
 import { mountDesktopSettings } from './settingsPages';
 
@@ -17,14 +18,16 @@ const row = (root: HTMLElement, label: string) => [...root.querySelectorAll<HTML
 const labels = (root: HTMLElement) => [...root.querySelectorAll('[role="tabpanel"]:not([hidden]) .srow-label')].map((l) => l.textContent);
 const change = (el: HTMLInputElement | HTMLSelectElement, value: string, type = 'change') => { el.value = value; el.dispatchEvent(new Event(type, { bubbles: true })); };
 
-it('다섯 쪽과 설계 8절의 문구', () => {
+it('여섯 쪽과 설계 8절의 문구', () => {
   const { root } = mount();
-  expect([...root.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['캘린더', '셀', '글꼴 및 색상', '고급', '계정']);
+  expect([...root.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['캘린더', '셀', '테마', '글꼴 및 색상', '고급', '계정']);
   expect(labels(root)).toEqual(['배치', '최대 행', '지나간 주 표시', '월 간격', '주 번호', '그림자', '제목 표시줄 표시', '공휴일', '음력', '절기와 복날']);
   tab(root, '셀').click();
   expect(labels(root)).toEqual(['줄 머리', '셀 간격', '줄 간격', '완료 작업 자동으로 맨 아래 줄로 이동', '완료된 작업 표시', '알림 시각 표시', '편집 완료 알람', '리마인드 알람']);
+  tab(root, '테마').click();
+  expect(labels(root)).toEqual(['테마', '밝기']);
   tab(root, '글꼴 및 색상').click();
-  expect(labels(root)).toEqual(['테마', '캘린더 글꼴(날짜·요일) 색과 크기', '편집 내용의 글꼴 크기 및 색상', '캘린더 배경', '휴일 배경색', '오늘의 테두리', '제목 표시줄 버튼 색상', '휴일 텍스트 색상', '음력 텍스트 색상', '절기 텍스트 색상', '투명도']);
+  expect(labels(root)).toEqual(['캘린더 글꼴(날짜·요일) 색과 크기', '편집 내용의 글꼴 크기 및 색상', '캘린더 배경', '휴일 배경색', '오늘의 테두리', '제목 표시줄 버튼 색상', '휴일 텍스트 색상', '음력 텍스트 색상', '절기 텍스트 색상', '투명도']);
   tab(root, '고급').click();
   expect(labels(root)).toEqual(['시작 요일', '첫번째 주', '쉬는날 표시', '쉬는날', '캘린더 숨기기 단축키', '내용 표시 및 숨기기 단축키', 'Windows 시작 시 실행']);
 });
@@ -243,4 +246,45 @@ it('셀 쪽에 알림 시각 표시와 리마인드 알람이 있다', () => {
   expect([...select.options].map((o) => o.textContent)).toEqual(['없음', '차임', '벨']);
   change(select, 'bell');
   expect(onAppearance.mock.lastCall![0].alarmTone).toBe('bell');
+});
+
+const card = (root: HTMLElement, name: string) => [...root.querySelectorAll<HTMLElement>('.skin-card')].find((c) => c.querySelector('.skin-name')?.textContent === name)!;
+const picked = (root: HTMLElement) => [...root.querySelectorAll<HTMLInputElement>('.skin-card input')].filter((i) => i.checked).map((i) => i.value);
+
+it('테마 쪽: 카드 셋이 미리보기와 함께 있고, 누르면 바로 알리고, 기본값이면 되돌린다', () => {
+  const { root, onAppearance } = mount();
+  tab(root, '테마').click();
+  expect([...root.querySelectorAll('.skin-name')].map((n) => n.textContent)).toEqual(['기본값', '한지', '밤하늘']);
+  expect([...root.querySelectorAll<HTMLElement>('.skin-shot')].map((s) => s.dataset.skin)).toEqual(['default', 'paper', 'night']);
+  expect(picked(root)).toEqual(['default']);
+  expect(root.querySelector('.scrim')!.classList.contains('clear')).toBe(true);
+  card(root, '한지').querySelector('input')!.click();
+  expect(onAppearance).toHaveBeenLastCalledWith(applySkin(DEFAULT_APPEARANCE, 'paper'));
+  expect(picked(root)).toEqual(['paper']);
+  card(root, '기본값').querySelector('input')!.click();
+  expect(onAppearance).toHaveBeenLastCalledWith(DEFAULT_APPEARANCE);
+  tab(root, '셀').click();
+  expect(root.querySelector('.scrim')!.classList.contains('clear')).toBe(false);
+});
+it('테마를 고르면 다른 쪽의 색, 투명도, 그림자도 그 값으로 바뀌어 보인다', () => {
+  const { root, onAppearance } = mount();
+  const paper = applySkin(DEFAULT_APPEARANCE, 'paper');
+  card(root, '한지').querySelector('input')!.click();
+  expect(row(root, '캘린더 배경').querySelector<HTMLElement>('.color-btn')!.style.getPropertyValue('--sw')).toBe(`#${paper.calendarBg}`);
+  const range = row(root, '투명도').querySelector<HTMLInputElement>('input[type="range"]')!;
+  expect([range.value, row(root, '투명도').textContent!.includes(`${paper.transparency}%`)]).toEqual([String(paper.transparency), true]);
+  expect(row(root, '그림자').querySelector<HTMLInputElement>('input')!.checked).toBe(false);
+  // 테마 위에서 고친 색은 그 테마의 카드에도 보이고, 테마는 그대로다.
+  change(range, '50', 'input');
+  expect(onAppearance).toHaveBeenLastCalledWith({ ...paper, transparency: 50 });
+  tab(root, '테마').click();
+  expect(card(root, '한지').querySelector<HTMLElement>('.skin-shot')!.style.getPropertyValue('--desk-cell-bg')).toContain('0.5)');
+  expect(card(root, '기본값').querySelector<HTMLElement>('.skin-shot')!.style.getPropertyValue('--desk-cell-bg')).toContain('0.4)');
+});
+it('밝기(메모 편집 화면과 설정 창)는 테마 쪽에 있고 테마와 따로 바뀐다', () => {
+  const { root, onAppearance } = mount();
+  const radio = [...row(root, '밝기').querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  expect(radio.map((r) => r.parentElement!.textContent)).toEqual(['시스템 설정', '라이트', '다크']);
+  radio[2].click();
+  expect(onAppearance).toHaveBeenLastCalledWith({ ...DEFAULT_APPEARANCE, theme: 'dark' });
 });

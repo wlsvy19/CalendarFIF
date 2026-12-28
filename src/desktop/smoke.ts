@@ -82,7 +82,7 @@ async function measure(win: BrowserWindow) {
 }
 
 // 잠금 화면 뒤에서는 그림이 비어 있을 수 있다. 비면 shot은 null이다(실패 아님).
-async function capture(win: BrowserWindow, scenario: Scenario | 'editor' | 'editor-dark'): Promise<{ shot: string | null; cornerTransparent: boolean | null }> {
+async function capture(win: BrowserWindow, scenario: Scenario | 'editor' | 'editor-dark' | 'skin-paper' | 'skin-night'): Promise<{ shot: string | null; cornerTransparent: boolean | null }> {
   const image = await Promise.race([win.webContents.capturePage(), sleep(5000).then(() => null)]).catch(() => null);
   if (!image || image.isEmpty()) return { shot: null, cornerTransparent: null };
   const shots = join(dirname(dirname(app.getPath('userData'))), 'shots');
@@ -593,7 +593,7 @@ async function attach(_rt: Runtime, desk: Desk): Promise<Result> {
 
   const shotInfo = await capture(first0, 'attach');
   // 메모 편집 화면(쪽지 모양)의 그림: 메모가 있는 첫 칸을 두 번 누른 것으로 쳐서 열고 찍은 뒤 Esc로 닫는다(지어낸 자료).
-  // 라이트와 다크 테마(설정 → 글꼴 및 색상 → 테마) 둘 다 찍는다.
+  // 라이트와 다크 테마(설정 → 테마 → 밝기) 둘 다 찍는다.
   const editorShots: (string | null)[] = [];
   for (const theme of ['light', 'dark'] as const) {
     const opened = await js(first0, `(() => { document.documentElement.dataset.theme = '${theme}'; const c = [...document.querySelectorAll('.grid.current .cell')].find((x) => x.querySelector('.ln')) ?? document.querySelector('.grid.current .cell'); c?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return !!c; })()`).catch(() => false);
@@ -944,6 +944,16 @@ async function settings(_rt: Runtime, desk: Desk): Promise<Result> {
   const again = await sheetRect();
   const sheetRemembered = near(again.left, far.left) && near(again.top, far.top);
 
+  // 테마를 하나씩 골라 찍고 기본값으로 되돌린다. 되돌아왔는지는 바로 아래의 칸 배경(처음 색)으로도 본다.
+  await clickTab('테마');
+  const skins: string[] = [];
+  for (const id of ['paper', 'night', 'default'] as const) {
+    skins.push((await js(win, `(() => { document.querySelector('.skin-card input[value="${id}"]').click(); return [document.documentElement.dataset.skin ?? '', JSON.parse(localStorage.getItem('calfif.appearance')).skin, getComputedStyle(document.querySelector('.calendar .cell')).borderRadius].join(' '); })()`)) as string);
+    if (id !== 'default') {
+      await sleep(400);
+      await capture(win, `skin-${id}`);
+    }
+  }
   await clickTab('글꼴 및 색상');
   await js(win, `(() => { const i = ${rowOf('투명도')}.querySelector('input[type="range"]'); i.value = '30'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const cellBg = (await js(win, "document.documentElement.style.getPropertyValue('--desk-cell-bg')")) as string;
@@ -1008,9 +1018,10 @@ async function settings(_rt: Runtime, desk: Desk): Promise<Result> {
   desk.applySystem({ hideHotkey: { accelerator: HIDE_KEY, enabled: false } });
   const noneRegistered = registered() === 0;
 
-  const fields = { before, moved, far, again, opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, tabs, interactiveWhileOpen, cellBg, savedTransparency, hotkey, registeredWhileInteractive, registeredWhileInteractiveAfterApply, registeredAfterClose, pausedBeforeRecreate, registeredAfterRecreate, focusableAfterRecreate, reloadFocusable, reloadRegistered, startSwitchDisabled, noneRegistered, closed, interactiveAfterClose, atBottomAfterClose, loginItemCalls };
+  const fields = { before, moved, far, again, opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, tabs, skins, interactiveWhileOpen, cellBg, savedTransparency, hotkey, registeredWhileInteractive, registeredWhileInteractiveAfterApply, registeredAfterClose, pausedBeforeRecreate, registeredAfterRecreate, focusableAfterRecreate, reloadFocusable, reloadRegistered, startSwitchDisabled, noneRegistered, closed, interactiveAfterClose, atBottomAfterClose, loginItemCalls };
   const checks = {
-    opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, tabs: JSON.stringify(tabs) === JSON.stringify(['캘린더', '셀', '글꼴 및 색상', '고급', '계정']), interactiveWhileOpen,
+    opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, tabs: JSON.stringify(tabs) === JSON.stringify(['캘린더', '셀', '테마', '글꼴 및 색상', '고급', '계정']), interactiveWhileOpen,
+    skins: JSON.stringify(skins) === JSON.stringify(['paper paper 10px', 'night night 8px', ' default 4px']),
     cellBg: cellBg === 'rgba(20, 24, 32, 0.7)', savedTransparency: savedTransparency === 30,
     hotkey: hotkey.accelerator === HIDE_KEY && hotkey.state === 'ok' && hotkey.registered, startSwitchDisabled,
     registeredWhileInteractive: registeredWhileInteractive === 0 && registeredWhileInteractiveAfterApply === 0, registeredAfterClose: registeredAfterClose === 1,

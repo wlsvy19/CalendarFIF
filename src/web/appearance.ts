@@ -3,9 +3,16 @@ import type { KeyValueStore } from '../sync/outbox';
 
 export type Bullet = 'none' | 'number' | 'dot';
 export type AlarmTone = 'none' | 'chime' | 'bell';
-/** PC 앱의 테마(메모 편집 화면, 설정 창, 메뉴). 시스템은 Windows의 앱 모드를 따른다. 달력의 칸은 자기 색 설정을 쓴다. */
+/** PC 앱의 밝기(메모 편집 화면, 설정 창, 메뉴. 설정 → 테마 → 밝기). 시스템은 Windows의 앱 모드를 따른다. 달력의 칸은 자기 색 설정을 쓴다. */
 export type DeskTheme = 'system' | 'light' | 'dark';
 export type FontSetting = { color: string; size: number };
+/** PC 앱의 테마(설정 → 테마). 색은 skins.ts, 모서리와 선은 desktop.css의 [data-skin]에 있다. */
+export type SkinId = 'default' | 'paper' | 'night';
+/** 테마가 바꾸는 값. 글자 크기, 칸 간격, 배치는 테마가 건드리지 않는다. */
+export type SkinColors = {
+  calendarInk: string; memoInk: string; calendarBg: string; restBg: string; todayBorder: string; titleButton: string;
+  holidayInk: string; lunarInk: string; termInk: string; transparency: number; shadow: boolean;
+};
 export type Appearance = {
   version: 1; layout: Layout; maxRows: number; pastWeeks: number; monthGap: boolean; weekNumbers: boolean;
   shadow: boolean; titleBar: boolean; holidays: boolean; lunar: boolean; solarTerms: boolean; bullet: Bullet; bulletPicked: boolean; cellGap: number;
@@ -14,6 +21,9 @@ export type Appearance = {
   titleButton: string; holidayInk: string; lunarInk: string; termInk: string; transparency: number; weekStart: number;
   firstWeek: WeekRule; showRestDays: boolean; restDays: number[];
   showAlarmTime: boolean; alarmTone: AlarmTone; theme: DeskTheme;
+  skin: SkinId;
+  /** 테마를 쓰기 전의 내 색. 기본값을 고르면 이것으로 되돌린다. 테마를 쓰지 않으면 null. */
+  skinBackup: SkinColors | null;
 };
 
 export const APPEARANCE_KEY = 'calfif.appearance';
@@ -24,7 +34,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   showDone: true, doneTone: 'none', calendarFont: { color: 'FFFFFF', size: 13 }, memoFont: { color: 'FFFFFF', size: 14 },
   calendarBg: '141820', restBg: '3A1F24', todayBorder: '6AA6FF', titleButton: 'FFFFFF', holidayInk: 'FF6B6B',
   lunarInk: '9FB3C8', termInk: '5FD37A', transparency: 60, weekStart: 0, firstWeek: 'jan1', showRestDays: true, restDays: [0, 6],
-  showAlarmTime: true, alarmTone: 'chime', theme: 'system',
+  showAlarmTime: true, alarmTone: 'chime', theme: 'system', skin: 'default', skinBackup: null,
 };
 
 /** 웹앱(아이폰 화면)의 기본값. 전체 월 배치이고 음력과 공휴일을 보여 준다. */
@@ -70,9 +80,22 @@ function readRestDays(v: unknown, fallback: number[]): number[] {
   return [...new Set(days)].sort((a, b) => a - b);
 }
 
+function readSkinColors(v: unknown): SkinColors {
+  const o = isObject(v) ? v : {};
+  const d = DEFAULT_APPEARANCE;
+  return {
+    calendarInk: readColor(o.calendarInk, d.calendarFont.color, false), memoInk: readColor(o.memoInk, d.memoFont.color, false),
+    calendarBg: readColor(o.calendarBg, d.calendarBg, true), restBg: readColor(o.restBg, d.restBg, true), todayBorder: readColor(o.todayBorder, d.todayBorder, true),
+    titleButton: readColor(o.titleButton, d.titleButton, false), holidayInk: readColor(o.holidayInk, d.holidayInk, false),
+    lunarInk: readColor(o.lunarInk, d.lunarInk, false), termInk: readColor(o.termInk, d.termInk, false),
+    transparency: readInt(o.transparency, 0, 100, d.transparency), shadow: readBool(o.shadow, d.shadow),
+  };
+}
+
 export function parseAppearance(input: unknown): Appearance {
   const raw: Raw = isObject(input) ? input : {};
   const d = DEFAULT_APPEARANCE;
+  const skin = readChoice(raw.skin, ['default', 'paper', 'night'] as const, d.skin);
   return {
     version: 1,
     layout: readChoice(raw.layout, ['floating', 'month', 'week', 'days'] as const, d.layout),
@@ -110,6 +133,8 @@ export function parseAppearance(input: unknown): Appearance {
     showAlarmTime: readBool(raw.showAlarmTime, d.showAlarmTime),
     alarmTone: readChoice(raw.alarmTone, ['none', 'chime', 'bell'] as const, d.alarmTone),
     theme: readChoice(raw.theme, ['system', 'light', 'dark'] as const, d.theme),
+    skin,
+    skinBackup: skin === 'default' ? null : readSkinColors(raw.skinBackup),
   };
 }
 
@@ -159,10 +184,15 @@ export function appearanceVars(a: Appearance): Record<string, string> {
   };
 }
 
-/** 테마를 문서에 건다(styles.css의 :root[data-theme]). 시스템이면 떼어 prefers-color-scheme을 따른다. 웹앱의 applyPrefs와 같은 방식이다. */
+/**
+ * 테마(desktop.css의 [data-skin])와 밝기(styles.css의 :root[data-theme])를 문서에 건다. 밝기가 시스템이면 떼어 prefers-color-scheme을 따른다.
+ * 밝기는 웹앱의 applyPrefs와 같은 방식이다.
+ */
 export function applyDeskTheme(el: HTMLElement, a: Appearance): void {
   if (a.theme === 'system') el.removeAttribute('data-theme');
   else el.dataset.theme = a.theme;
+  if (a.skin === 'default') el.removeAttribute('data-skin');
+  else el.dataset.skin = a.skin;
 }
 
 export function applyAppearance(el: HTMLElement, a: Appearance): void {
