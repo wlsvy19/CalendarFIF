@@ -9,6 +9,7 @@
  * 메인이 알려 주는 상태는 공유 메모리(state)로 읽는다. 이 스레드는 메시지를 받을 수 없기 때문이다.
  */
 import { createClickTracker, type DeskButton, type DeskEmit } from './deskClicks';
+import { createDragBoxTracker, type DragBoxEvent } from './dragBox';
 
 /** state의 칸: 0 날짜 칸 위인지(1), 1~4 창의 왼, 위, 오른, 아래(실제 픽셀, 오른과 아래는 밖), 5~6 시험용 가짜 바탕화면 창 번호(아래, 위 32비트). */
 export const MOUSE_STATE = { armed: 0, left: 1, top: 2, right: 3, bottom: 4, testLo: 5, testHi: 6, length: 8 } as const;
@@ -24,6 +25,7 @@ export function runMouseHook(
   report: (message: string) => void,
   trace: (line: string) => void,
   press: () => void = () => {},
+  dragBox: (e: DragBoxEvent) => void = () => {},
 ): void {
   const koffi = require('koffi') as typeof import('koffi');
   const u32 = koffi.load('user32.dll');
@@ -47,6 +49,10 @@ export function runMouseHook(
   const why = (x: number, y: number): string => {
     if (Atomics.load(state, MOUSE_STATE.armed) !== 1) return 'unarmed';
     if (x < state[MOUSE_STATE.left] || x >= state[MOUSE_STATE.right] || y < state[MOUSE_STATE.top] || y >= state[MOUSE_STATE.bottom]) return 'outside';
+    return under(x, y);
+  };
+  // 그 자리의 맨 위 창이 바탕화면인지. 달력의 자리와 상관없이 본다(선택 상자는 달력 밖에서 시작해 달력 위로 끌려 올 수 있다).
+  const under = (x: number, y: number): string => {
     const root = BigInt(GetAncestor(WindowFromPoint((BigInt(y) << 32n) | (BigInt(x) & 0xffffffffn)), GA_ROOT));
     if (root === 0n) return 'no window';
     const test = testDesk();
@@ -56,6 +62,7 @@ export function runMouseHook(
     return DESKTOP_CLASSES.has(name) ? 'ok' : `covered by ${name}`;
   };
 
+  const trackBox = createDragBoxTracker();
   let failures = 0;
   const proc = koffi.register((code: number, wParam: number, lParam: unknown): number | bigint => {
     if (code >= 0) {
@@ -75,6 +82,8 @@ export function runMouseHook(
           const reason = why(info.x, info.y);
           const d = track(button, info.x, info.y, info.time, reason === 'ok');
           if (d.emit) emit(d.emit);
+          const box = trackBox(button, info.x, info.y, () => reason === 'ok' || under(info.x, info.y) === 'ok');
+          if (box) dragBox(box);
           trace(`${button} ${reason}${d.emit ? ` > ${d.emit.kind}` : ''}`);
           if (d.swallow) return 1;
         } catch (e) {

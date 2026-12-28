@@ -31,6 +31,12 @@ export const SHAPES: Readonly<Record<Exclude<SkinId, 'default'>, Shape>> = {
   beach: { radius: 12, line: ['#14505C', 0.2] },
   maple: { radius: 5, line: ['#FFCEA0', 0.24] },
   snow: { radius: 6, line: ['#BEE2EE', 0.24] },
+  window: { radius: 4, line: ['#FFD496', 0.24] },
+  cloudsea: { radius: 10, line: ['#FFCDB4', 0.24] },
+  peak: { radius: 7, line: ['#FFB9C4', 0.24] },
+  canyon: { radius: 4, line: ['#FFD9A0', 0.24] },
+  fjord: { radius: 8, line: ['#A0D6F0', 0.24] },
+  falls: { radius: 10, line: ['#98EADC', 0.24] },
 };
 /** 어두운 테마와 밝은 테마의 바탕, 토요일 색, 고른 배경색을 칸 색에 섞는 정도(skins.css의 --skin-base, --skin-sat, --skin-day). */
 export const TONES = {

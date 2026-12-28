@@ -13,7 +13,7 @@ import type { Runtime, Scenario } from './runtime';
 import { loadDesktopSettings } from './settings';
 import { findProgman, getExStyle, getOwner, isWindow, nativeLoaded, nestedNativeCalls, setTopmost, windowsBelow } from './win32';
 import {
-  blocked, deskMouse, displayInfos, getHwnd, getMode, getProgman, getSettings, getWindow, iconWatch, keepBottom, sendCommand, setAlwaysOnTop, setStaleProgmanForSmoke, signals, startAdjust, toggleHidden, windowState, windowsCreated,
+  blocked, deskMouse, displayInfos, dragBoxWatch, getHwnd, getMode, getProgman, getSettings, getWindow, iconWatch, keepBottom, sendCommand, setAlwaysOnTop, setStaleProgmanForSmoke, signals, startAdjust, toggleHidden, windowState, windowsCreated,
 } from './window';
 
 // main.ts가 메뉴 항목과 단축키가 부르는 길을 시험 실행에 건넨다.
@@ -82,7 +82,7 @@ async function measure(win: BrowserWindow) {
 }
 
 // 잠금 화면 뒤에서는 그림이 비어 있을 수 있다. 비면 shot은 null이다(실패 아님).
-async function capture(win: BrowserWindow, scenario: Scenario | 'editor' | 'editor-dark' | `skin-${string}`): Promise<{ shot: string | null; cornerTransparent: boolean | null }> {
+async function capture(win: BrowserWindow, scenario: Scenario | 'editor' | 'editor-dark' | 'drag-box' | `skin-${string}`): Promise<{ shot: string | null; cornerTransparent: boolean | null }> {
   const image = await Promise.race([win.webContents.capturePage(), sleep(5000).then(() => null)]).catch(() => null);
   if (!image || image.isEmpty()) return { shot: null, cornerTransparent: null };
   const shots = join(dirname(dirname(app.getPath('userData'))), 'shots');
@@ -396,15 +396,23 @@ async function deskProbe(win: BrowserWindow): Promise<Record<string, unknown>> {
     await goTo(pt.x, pt.y);
     await until(() => deskMouse.armed(), 2000);
   }
-  // 1) 끌기: 가짜 바탕화면이 누름과 뗌을 받는다.
+  // 1) 끌기: 가짜 바탕화면이 누름과 뗌을 받는다. 끄는 동안 달력도 같은 자리에 선택 상자를 그린다(dragBox.ts).
+  // 앞 단계나 사용자의 창 때문에 그 자리가 달라졌을 수 있다. 누르기 직전의 자리를 다시 맞추고 적어 둔다.
+  for (let i = 0; i < 5 && rootAt(pt.x, pt.y) !== fake.hwnd; i++) await raise();
+  { const c = new Int32Array(2); GetCursorPos(c); out.dragAt = { cursor: [c[0], c[1]], want: [pt.x, pt.y], underFake: rootAt(pt.x, pt.y) === fake.hwnd, armed: deskMouse.armed(), pass: iconWatch.passThrough(), icon: inIcon(at) }; }
+  const traceFrom = deskMouse.trace.length;
   await send(mouse(0x0002)); // 왼쪽 누름
   await sleep(50);
   for (let i = 1; i <= 4; i++) {
     await goTo(pt.x + i * 10, pt.y);
     await sleep(30);
   }
+  await sleep(100);
+  out.dragBox = await js(win, "(() => { const b = document.querySelector('.drag-box'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })()");
   await send(mouse(0x0004));
   await sleep(300);
+  out.dragTrace = deskMouse.trace.slice(traceFrom === 20 ? -4 : traceFrom);
+  out.dragBoxGone = (await js(win, "!document.querySelector('.drag-box')")) === true;
   out.dragToDesk = fake.lines.includes('down Left') && fake.lines.includes('up Left');
   out.dragOpenedEditor = await editorOpen();
   // 2) 오른쪽 누르기: 칸 메뉴가 뜨고 가짜 바탕화면은 받지 않는다.
@@ -672,7 +680,7 @@ async function attach(_rt: Runtime, desk: Desk): Promise<Result> {
     loginItemCalls: loginItemCalls === 0, nativeLoaded: fields.nativeLoaded, nestedNativeCalls: fields.nestedNativeCalls === 0,
     secondInstance: instance.exitCode === 0 && instance.notified, bottomAsserts: bottomAssertsNormal <= 20,
     // 그 자리를 사용자의 창이 덮고 있어 마우스를 보내지 않았으면(skipped) 건너뛴 것으로 둔다.
-    deskDrag: ime.skipped !== undefined || (ime.dragToDesk === true && ime.dragOpenedEditor === false), deskMenu: ime.skipped !== undefined || (ime.cellMenu === true && ime.rightSwallowed === true),
+    deskDrag: ime.skipped !== undefined || (ime.dragToDesk === true && ime.dragOpenedEditor === false), dragBox: ime.skipped !== undefined || (Array.isArray(ime.dragBox) && ime.dragBoxGone === true), deskMenu: ime.skipped !== undefined || (ime.cellMenu === true && ime.rightSwallowed === true),
     deskOpen: ime.skipped !== undefined || (ime.editorOpened === true && ime.foreground === true), imeKorean: ime.skipped !== undefined || ime.typedKorean === true, headNotSelected: ime.headSkipped === undefined || ime.headSkipped === '2-3', deskReopenOther: ime.reopenedOther === undefined || (ime.reopenFromEditor === true && ime.reopenedOther === true) || ime.reopenedOther === 'no other cell', deskKeyBlurKeeps: ime.keyBlurLostFocus !== true || ime.keptOnKeyBlur === true, deskOutsideCloses: ime.outsidePointFake !== true || ime.closedOnOutsidePress === true, hideShowClicks: ime.beforeHideClicked !== true || ime.hideShowPointOwn !== true || ime.hideShowClicked === true, hideShowReleased, onTopReal: onTopReal && topSteps.afterRecreate === true, mouseHookErrors: ime.hookErrors === undefined || ime.hookErrors === 0, freeMoveIgnored, iconsRead: icons.iconGrids > 0 && icons.iconErrors === 0, holeCut: icons.iconCount === 0 || (holeCut && passThroughToggled),
   };
   return { fields, checks };
@@ -993,7 +1001,7 @@ async function settings(_rt: Runtime, desk: Desk): Promise<Result> {
   // 테마를 하나씩 골라 찍고 기본값으로 되돌린다. 되돌아왔는지는 바로 아래의 칸 배경(처음 색)으로도 본다.
   await clickTab('테마');
   const skins: string[] = [];
-  for (const id of ['paper', 'night', 'city', 'city3d', 'skyline', 'cyber', 'sea', 'wave', 'dusk', 'reef', 'forest', 'mist', 'lake', 'alps', 'space', 'galaxy', 'aurora', 'nebula', 'clouds', 'blossom', 'beach', 'maple', 'snow', 'default']) {
+  for (const id of ['paper', 'night', 'city', 'city3d', 'skyline', 'window', 'cyber', 'sea', 'wave', 'dusk', 'reef', 'forest', 'mist', 'lake', 'alps', 'cloudsea', 'peak', 'canyon', 'fjord', 'falls', 'space', 'galaxy', 'aurora', 'nebula', 'clouds', 'blossom', 'beach', 'maple', 'snow', 'default']) {
     skins.push((await js(win, `(() => { document.querySelector('.skin-card input[value="${id}"]').click(); return [document.documentElement.dataset.skin ?? '', JSON.parse(localStorage.getItem('calfif.appearance')).skin, getComputedStyle(document.querySelector('.calendar .cell')).borderRadius].join(' '); })()`)) as string);
     if (id !== 'default') {
       await sleep(400);
@@ -1027,6 +1035,30 @@ async function settings(_rt: Runtime, desk: Desk): Promise<Result> {
   // 입력이 끝나면 켜 둔 단축키(하나)가 다시 등록된다.
   const registeredAfterClose = await until(() => registered() === 1, 3000) ? 1 : registered();
   const hotkey = { accelerator: saved.accelerator, state: hotkeyState, registered: globalShortcut.isRegistered(HIDE_KEY) };
+
+  // 바탕화면에서 끄는 동안의 선택 상자(dragBox.ts): 훅이 보내는 것과 같은 사건과 가짜 커서로 본다(실제 마우스는 움직이지 않는다).
+  await js(win, "document.documentElement.dataset.skin = 'fjord'; 1");
+  const bw = win.getBounds();
+  const at = (fx: number, fy: number) => ({ x: Math.round(bw.x + bw.width * fx), y: Math.round(bw.y + bw.height * fy) });
+  const from = at(0.55, 0.3);
+  const realCursor = dragBoxWatch.cursor;
+  let now = from;
+  dragBoxWatch.cursor = () => now;
+  dragBoxWatch.event({ kind: 'down', ...screen.dipToScreenPoint(from) });
+  await sleep(120);
+  const boxOnPress = await js(win, "(() => { const b = document.querySelector('.drag-box'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })()");
+  now = at(0.85, 0.8);
+  await sleep(400);
+  const boxOnDrag = (await js(win, "(() => { const b = document.querySelector('.drag-box'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })()")) as number[] | null;
+  await capture(win, 'drag-box');
+  dragBoxWatch.event({ kind: 'up' });
+  await sleep(120);
+  const boxAfter = await js(win, "(() => { const b = document.querySelector('.drag-box'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })()");
+  dragBoxWatch.cursor = realCursor;
+  const boxWant = [from.x - bw.x, from.y - bw.y, now.x - from.x, now.y - from.y];
+  const dragBox = { boxOnPress, boxOnDrag, boxWant, boxAfter, active: dragBoxWatch.active() };
+  const dragBoxOk = boxOnPress === null && boxOnDrag !== null && boxOnDrag.every((v, i) => Math.abs(v - boxWant[i]) <= 1) && boxAfter === null && !dragBox.active;
+  await js(win, "delete document.documentElement.dataset.skin; 1");
 
   // 입력 중에 화면이 사라지면(창을 없애고 다시 만드는 길) 멈춘 단축키가 다시 등록되고 창은 입력을 받지 않는다.
   await js(win, 'window.calfifDesktop.setInteractive(true)');
@@ -1064,10 +1096,10 @@ async function settings(_rt: Runtime, desk: Desk): Promise<Result> {
   desk.applySystem({ hideHotkey: { accelerator: HIDE_KEY, enabled: false } });
   const noneRegistered = registered() === 0;
 
-  const fields = { before, moved, far, again, opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, tabs, skins, interactiveWhileOpen, cellBg, savedTransparency, hotkey, registeredWhileInteractive, registeredWhileInteractiveAfterApply, registeredAfterClose, pausedBeforeRecreate, registeredAfterRecreate, focusableAfterRecreate, reloadFocusable, reloadRegistered, startSwitchDisabled, noneRegistered, closed, interactiveAfterClose, atBottomAfterClose, loginItemCalls };
+  const fields = { before, moved, far, again, opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, tabs, skins, interactiveWhileOpen, cellBg, savedTransparency, hotkey, registeredWhileInteractive, registeredWhileInteractiveAfterApply, registeredAfterClose, pausedBeforeRecreate, registeredAfterRecreate, focusableAfterRecreate, reloadFocusable, reloadRegistered, startSwitchDisabled, noneRegistered, closed, dragBox, interactiveAfterClose, atBottomAfterClose, loginItemCalls };
   const checks = {
-    opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, tabs: JSON.stringify(tabs) === JSON.stringify(['캘린더', '셀', '테마', '글꼴 및 색상', '고급', '계정']), interactiveWhileOpen,
-    skins: JSON.stringify(skins) === JSON.stringify(['paper paper 10px', 'night night 8px', 'city city 3px', 'city3d city3d 5px', 'skyline skyline 4px', 'cyber cyber 2px', 'sea sea 12px', 'wave wave 10px', 'dusk dusk 9px', 'reef reef 12px', 'forest forest 7px', 'mist mist 6px', 'lake lake 8px', 'alps alps 8px', 'space space 14px', 'galaxy galaxy 6px', 'aurora aurora 8px', 'nebula nebula 6px', 'clouds clouds 14px', 'blossom blossom 12px', 'beach beach 12px', 'maple maple 5px', 'snow snow 6px', ' default 4px']),
+    opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, dragBoxOk, tabs: JSON.stringify(tabs) === JSON.stringify(['캘린더', '셀', '테마', '글꼴 및 색상', '고급', '계정']), interactiveWhileOpen,
+    skins: JSON.stringify(skins) === JSON.stringify(['paper paper 10px', 'night night 8px', 'city city 3px', 'city3d city3d 5px', 'skyline skyline 4px', 'window window 4px', 'cyber cyber 2px', 'sea sea 12px', 'wave wave 10px', 'dusk dusk 9px', 'reef reef 12px', 'forest forest 7px', 'mist mist 6px', 'lake lake 8px', 'alps alps 8px', 'cloudsea cloudsea 10px', 'peak peak 7px', 'canyon canyon 4px', 'fjord fjord 8px', 'falls falls 10px', 'space space 14px', 'galaxy galaxy 6px', 'aurora aurora 8px', 'nebula nebula 6px', 'clouds clouds 14px', 'blossom blossom 12px', 'beach beach 12px', 'maple maple 5px', 'snow snow 6px', ' default 4px']),
     cellBg: cellBg === 'rgba(20, 24, 32, 0.7)', savedTransparency: savedTransparency === 30,
     hotkey: hotkey.accelerator === HIDE_KEY && hotkey.state === 'ok' && hotkey.registered, startSwitchDisabled,
     registeredWhileInteractive: registeredWhileInteractive === 0 && registeredWhileInteractiveAfterApply === 0, registeredAfterClose: registeredAfterClose === 1,

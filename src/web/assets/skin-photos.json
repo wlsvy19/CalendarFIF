@@ -206,5 +206,83 @@
       "#a2a4a5"
     ],
     "pixel": "#a5a5a5"
+  },
+  "canyon": {
+    "files": {
+      "skin-canyon-wide.webp": "a938fdd088",
+      "skin-canyon-tall.webp": "ad2a3c30b8",
+      "skin-canyon-card.webp": "2e04612f75"
+    },
+    "blocks": [
+      "#aea18d",
+      "#ac9f8b",
+      "#a89d8a"
+    ],
+    "pixel": "#a7a7a7"
+  },
+  "cloudsea": {
+    "files": {
+      "skin-cloudsea-wide.webp": "78e78b2893",
+      "skin-cloudsea-tall.webp": "bd2488d06a",
+      "skin-cloudsea-card.webp": "5371477c9d"
+    },
+    "blocks": [
+      "#afa18d",
+      "#afa087",
+      "#a28f8c"
+    ],
+    "pixel": "#afac8d"
+  },
+  "falls": {
+    "files": {
+      "skin-falls-wide.webp": "20e1b7ff83",
+      "skin-falls-tall.webp": "2d7d86ac99",
+      "skin-falls-card.webp": "234c2e8ee9"
+    },
+    "blocks": [
+      "#9e9fa0",
+      "#9c9d9f",
+      "#959a9a"
+    ],
+    "pixel": "#a1a2a3"
+  },
+  "fjord": {
+    "files": {
+      "skin-fjord-wide.webp": "18941f38c8",
+      "skin-fjord-tall.webp": "4afa06046d",
+      "skin-fjord-card.webp": "73d373e0b7"
+    },
+    "blocks": [
+      "#99a0a3",
+      "#91989f",
+      "#7f98a4"
+    ],
+    "pixel": "#afafaf"
+  },
+  "peak": {
+    "files": {
+      "skin-peak-wide.webp": "d89a276a11",
+      "skin-peak-tall.webp": "3137b01757",
+      "skin-peak-card.webp": "89e7d42fbc"
+    },
+    "blocks": [
+      "#ad9cac",
+      "#b7969b",
+      "#b48d97"
+    ],
+    "pixel": "#aea6ae"
+  },
+  "window": {
+    "files": {
+      "skin-window-wide.webp": "9346a9c3c3",
+      "skin-window-tall.webp": "538a4a8ce7",
+      "skin-window-card.webp": "6e6537383f"
+    },
+    "blocks": [
+      "#a3a4a5",
+      "#a1a0a2",
+      "#a18c72"
+    ],
+    "pixel": "#a5a5a5"
   }
 }

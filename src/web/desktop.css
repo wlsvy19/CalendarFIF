@@ -370,6 +370,16 @@
 :root.desk .cellmenu-swatches { display: grid; grid-template-columns: repeat(6, 22px); gap: 6px; padding: 6px 10px; }
 :root.desk .cellmenu .swatch { width: 22px; height: 22px; }
 
+/* 바탕화면에서 끄는 동안의 선택 상자(desktop/dragBox.ts). 탐색기의 상자와 같은 모양이고, 사진 위에서도 보이게 테두리를 밝게 한다. */
+:root.desk .drag-box {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  border: 1px solid rgba(120, 190, 255, 0.95);
+  background: rgba(0, 120, 215, 0.32);
+  pointer-events: none;
+}
+
 /* 위치 및 크기 조정 덮개 */
 :root.desk .adjust {
   position: fixed;

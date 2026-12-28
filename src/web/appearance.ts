@@ -8,7 +8,8 @@ export type DeskTheme = 'system' | 'light' | 'dark';
 export type FontSetting = { color: string; size: number };
 /** 테마(설정의 테마). 색은 skins.ts, 모서리와 선과 그림은 skins.css의 [data-skin]에 있다. */
 export const SKIN_IDS = [
-  'default', 'paper', 'night', 'city', 'city3d', 'skyline', 'cyber', 'sea', 'wave', 'dusk', 'reef', 'forest', 'mist', 'lake', 'alps',
+  'default', 'paper', 'night', 'city', 'city3d', 'skyline', 'window', 'cyber', 'sea', 'wave', 'dusk', 'reef', 'forest', 'mist', 'lake', 'alps',
+  'cloudsea', 'peak', 'canyon', 'fjord', 'falls',
   'space', 'galaxy', 'aurora', 'nebula', 'clouds', 'blossom', 'beach', 'maple', 'snow',
 ] as const;
 export type SkinId = (typeof SKIN_IDS)[number];

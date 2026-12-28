@@ -119,6 +119,42 @@
   --skin-art: url('./assets/skin-snow-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
   --skin-sky: linear-gradient(to top, rgba(88, 122, 134, 0.92), rgba(58, 88, 98, 0.92) 50%, rgba(34, 58, 68, 0.92) 100%);
 }
+:root[data-skin="window"],
+.skin-shot[data-skin="window"] {
+  --skin-radius: 4px; --skin-line: rgba(255, 212, 150, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-window-wide.webp'); --skin-pos: 0 50%; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(34, 28, 22, 0.92), rgba(40, 46, 52, 0.92) 50%, rgba(58, 44, 28, 0.92) 100%);
+}
+:root[data-skin="cloudsea"],
+.skin-shot[data-skin="cloudsea"] {
+  --skin-radius: 10px; --skin-line: rgba(255, 205, 180, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-cloudsea-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(24, 26, 38, 0.92), rgba(84, 84, 116, 0.92) 50%, rgba(96, 104, 140, 0.92) 100%);
+}
+:root[data-skin="peak"],
+.skin-shot[data-skin="peak"] {
+  --skin-radius: 7px; --skin-line: rgba(255, 185, 196, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-peak-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(36, 30, 42, 0.92), rgba(120, 78, 104, 0.92) 50%, rgba(122, 96, 130, 0.92) 100%);
+}
+:root[data-skin="canyon"],
+.skin-shot[data-skin="canyon"] {
+  --skin-radius: 4px; --skin-line: rgba(255, 217, 160, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-canyon-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(58, 38, 24, 0.92), rgba(120, 88, 52, 0.92) 50%, rgba(124, 116, 100, 0.92) 100%);
+}
+:root[data-skin="fjord"],
+.skin-shot[data-skin="fjord"] {
+  --skin-radius: 8px; --skin-line: rgba(160, 214, 240, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-fjord-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(14, 60, 92, 0.92), rgba(48, 96, 120, 0.92) 50%, rgba(84, 112, 128, 0.92) 100%);
+}
+:root[data-skin="falls"],
+.skin-shot[data-skin="falls"] {
+  --skin-radius: 10px; --skin-line: rgba(152, 234, 220, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-falls-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(8, 84, 80, 0.92), rgba(60, 104, 104, 0.92) 50%, rgba(94, 104, 106, 0.92) 100%);
+}
 /* 사진 테마는 하늘 위에 사진 한 장을 꽉 채운다(--skin-pos, --skin-size, --skin-rep). 하늘은 사진이 오기 전에만 보인다. 카드는 작은 사진을 쓴다. */
 .skin-shot[data-skin="skyline"] { --skin-art: url('./assets/skin-skyline-card.webp'); }
 .skin-shot[data-skin="cyber"] { --skin-art: url('./assets/skin-cyber-card.webp'); }
@@ -136,6 +172,12 @@
 .skin-shot[data-skin="beach"] { --skin-art: url('./assets/skin-beach-card.webp'); }
 .skin-shot[data-skin="maple"] { --skin-art: url('./assets/skin-maple-card.webp'); }
 .skin-shot[data-skin="snow"] { --skin-art: url('./assets/skin-snow-card.webp'); }
+.skin-shot[data-skin="window"] { --skin-art: url('./assets/skin-window-card.webp'); }
+.skin-shot[data-skin="cloudsea"] { --skin-art: url('./assets/skin-cloudsea-card.webp'); }
+.skin-shot[data-skin="peak"] { --skin-art: url('./assets/skin-peak-card.webp'); }
+.skin-shot[data-skin="canyon"] { --skin-art: url('./assets/skin-canyon-card.webp'); }
+.skin-shot[data-skin="fjord"] { --skin-art: url('./assets/skin-fjord-card.webp'); }
+.skin-shot[data-skin="falls"] { --skin-art: url('./assets/skin-falls-card.webp'); }
 :root[data-skin="sea"],
 .skin-shot[data-skin="sea"] {
   --skin-radius: 12px; --skin-line: rgba(16, 74, 98, 0.18); --skin-bar: var(--desk-cell-bg);
@@ -159,8 +201,8 @@
 .skin-cards { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .skin-card[hidden] { display: none; }
 /* 테마 카테고리: 고른 것의 카드만 보인다(ui/skinCats.ts). */
-.skin-cats { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
-.skin-cat { padding: 6px 12px; border: 1px solid var(--hairline); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 1.3; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.skin-cats { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px; }
+.skin-cat { padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 1.3; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .skin-cat[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .skin-cat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .skin-card { position: relative; display: grid; align-content: start; gap: 1px; padding: 6px 6px 8px; border: 1px solid var(--hairline); border-radius: 12px; cursor: pointer; }
@@ -224,6 +266,12 @@
   :root:not(.desk)[data-skin="beach"] { --skin-art: url('./assets/skin-beach-tall.webp'); }
   :root:not(.desk)[data-skin="maple"] { --skin-art: url('./assets/skin-maple-tall.webp'); }
   :root:not(.desk)[data-skin="snow"] { --skin-art: url('./assets/skin-snow-tall.webp'); }
+  :root:not(.desk)[data-skin="window"] { --skin-art: url('./assets/skin-window-tall.webp'); }
+  :root:not(.desk)[data-skin="cloudsea"] { --skin-art: url('./assets/skin-cloudsea-tall.webp'); }
+  :root:not(.desk)[data-skin="peak"] { --skin-art: url('./assets/skin-peak-tall.webp'); }
+  :root:not(.desk)[data-skin="canyon"] { --skin-art: url('./assets/skin-canyon-tall.webp'); }
+  :root:not(.desk)[data-skin="fjord"] { --skin-art: url('./assets/skin-fjord-tall.webp'); }
+  :root:not(.desk)[data-skin="falls"] { --skin-art: url('./assets/skin-falls-tall.webp'); }
 }
 :root:not(.desk)[data-skin="sea"] { --skin-x: 44%; }
 :root:not(.desk)[data-skin="forest"] { --skin-x: 56%; }
@@ -277,8 +325,9 @@
 .prefs .skin-card { font: inherit; font-size: 13px; color: inherit; text-align: center; background: none; -webkit-tap-highlight-color: transparent; }
 .prefs .skin-note { display: none; }
 /* 폰에서는 카테고리 여섯이 한 줄에 들어가게 폭을 나눠 갖는다. */
-.prefs .skin-cats { flex: none; gap: 4px; }
-.prefs .skin-cat { flex: 1 1 auto; padding: 8px 4px; white-space: nowrap; }
+/* 카테고리가 일곱이라 폰에서는 한 줄에 넷씩 두 줄로 놓는다. */
+.prefs .skin-cats { flex: none; display: grid; grid-template-columns: repeat(4, auto); gap: 4px; }
+.prefs .skin-cat { padding: 8px 4px; white-space: nowrap; }
 .prefs .skin-shot { text-align: left; }
 .prefs .skin-shot[data-skin="default"] {
   --desk-cell-bg: var(--surface); --desk-rest-bg: var(--surface); --desk-cal-ink: var(--ink); --desk-memo-ink: var(--ink);

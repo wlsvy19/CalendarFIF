@@ -48,6 +48,13 @@ export const SKINS: readonly Skin[] = [
     },
   },
   {
+    id: 'window', label: '창가의 남자', note: '밤 도시를 내려다보는 뒷모습',
+    colors: {
+      calendarInk: 'FBF5EA', memoInk: 'FFFFFF', calendarBg: '0E0F14', restBg: '26121A', todayBorder: 'FFC069', titleButton: 'FFD9A0',
+      holidayInk: 'FFC9C4', lunarInk: 'E0DDD6', termInk: 'AEF2C4', transparency: 48, shadow: false,
+    },
+  },
+  {
     id: 'cyber', label: '사이버펑크', note: '비에 젖은 네온 거리',
     colors: {
       calendarInk: 'EAF7FF', memoInk: 'FFFFFF', calendarBg: '0D0A1C', restBg: '240B24', todayBorder: 'FFE94A', titleButton: '86F1FB',
@@ -108,6 +115,41 @@ export const SKINS: readonly Skin[] = [
     colors: {
       calendarInk: 'F0F4FF', memoInk: 'FFFFFF', calendarBg: '0F1836', restBg: '2A163A', todayBorder: 'FFD0A0', titleButton: 'C3D2FF',
       holidayInk: 'FFCAD6', lunarInk: 'D8DFF5', termInk: 'A8F1D0', transparency: 44, shadow: false,
+    },
+  },
+  {
+    id: 'cloudsea', label: '구름바다', note: '구름 위로 솟은 산봉우리',
+    colors: {
+      calendarInk: 'F4F3FF', memoInk: 'FFFFFF', calendarBg: '141430', restBg: '2C1430', todayBorder: 'FFC58A', titleButton: 'FFD0B0',
+      holidayInk: 'FFC9D0', lunarInk: 'DBDDF0', termInk: 'AAF2D0', transparency: 48, shadow: false,
+    },
+  },
+  {
+    id: 'peak', label: '붉은 봉우리', note: '붉게 물든 바위산',
+    colors: {
+      calendarInk: 'FFF2F6', memoInk: 'FFFFFF', calendarBg: '1E1430', restBg: '381430', todayBorder: 'FFB38A', titleButton: 'FFD0D8',
+      holidayInk: 'FFCBD2', lunarInk: 'E6DAEA', termInk: 'B2F3D0', transparency: 48, shadow: false,
+    },
+  },
+  {
+    id: 'canyon', label: '대협곡', note: '끝없이 이어지는 협곡',
+    colors: {
+      calendarInk: 'FFF6E8', memoInk: 'FFFFFF', calendarBg: '1C130B', restBg: '331410', todayBorder: 'FFC65C', titleButton: 'FFD9A0',
+      holidayInk: 'FFD0C4', lunarInk: 'EADFCF', termInk: 'BDF2B4', transparency: 48, shadow: false,
+    },
+  },
+  {
+    id: 'fjord', label: '피오르', note: '절벽 끝에서 내려다본 협만',
+    colors: {
+      calendarInk: 'ECF7FF', memoInk: 'FFFFFF', calendarBg: '081A28', restBg: '26171F', todayBorder: 'FFD27A', titleButton: '9FDDF5',
+      holidayInk: 'FFC9CC', lunarInk: 'D0E2EC', termInk: 'A8F3C8', transparency: 48, shadow: false,
+    },
+  },
+  {
+    id: 'falls', label: '큰 폭포', note: '옥빛 못으로 쏟아지는 물줄기',
+    colors: {
+      calendarInk: 'EAFBF8', memoInk: 'FFFFFF', calendarBg: '07201F', restBg: '26191E', todayBorder: 'FFD166', titleButton: '98EBDD',
+      holidayInk: 'FFCACB', lunarInk: 'CFE6E2', termInk: 'ADF5C6', transparency: 48, shadow: false,
     },
   },
   {
@@ -178,9 +220,10 @@ export const SKINS: readonly Skin[] = [
 /** 설정에서 테마를 나눠 보이는 카테고리. 모든 테마가 한 번씩, SKINS의 차례대로 들어간다. */
 export const SKIN_CATS: readonly { label: string; ids: readonly SkinId[] }[] = [
   { label: '기본', ids: ['default', 'paper', 'night'] },
-  { label: '도시', ids: ['city', 'city3d', 'skyline', 'cyber'] },
+  { label: '도시', ids: ['city', 'city3d', 'skyline', 'window', 'cyber'] },
   { label: '바다', ids: ['sea', 'wave', 'dusk', 'reef'] },
   { label: '숲과 산', ids: ['forest', 'mist', 'lake', 'alps'] },
+  { label: '대자연', ids: ['cloudsea', 'peak', 'canyon', 'fjord', 'falls'] },
   { label: '하늘과 우주', ids: ['space', 'galaxy', 'aurora', 'nebula', 'clouds'] },
   { label: '계절', ids: ['blossom', 'beach', 'maple', 'snow'] },
 ];

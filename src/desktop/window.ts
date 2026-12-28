@@ -4,6 +4,7 @@ import { BrowserWindow, app, globalShortcut, protocol, screen, session, utilityP
 import { CH, type DesktopCommand, type DragKind, type HoleRect } from './api';
 import { applyDrag, clampBounds, layoutKey, resolveBounds, type DisplayInfo, type Rect } from './bounds';
 import { holesIn, iconScreenRects, parseIconGrid, sameHoles, type IconGrid } from './holes';
+import { dragBoxIn } from './dragBox';
 import { CSP, contentType, isAppUrl, resolveAppPath } from './protocol';
 import { BottomLimiter, CrashBackoff, PageInput, Reattacher, adjustStep, isAtBottom, isBlockedKey, leavesPage, ownerStatus, shouldKeepBottom } from './policy';
 import type { Runtime } from './runtime';
@@ -408,6 +409,42 @@ function deskClick(e: { kind?: unknown; x?: unknown; y?: unknown }): void {
   sendCommand({ type: 'deskClick', kind, x: p.x - b.x, y: p.y - b.y });
 }
 
+// ---- 바탕화면에서 끄는 동안의 선택 상자를 달력 위에도 그린다(dragBox.ts). ----
+const DRAG_BOX_MS = 16;
+const DRAG_BOX_MAX_MS = 60_000; // 뗌을 놓쳐도 여기서 멈춘다
+let dragBoxTimer: ReturnType<typeof setInterval> | null = null;
+let sentBox = 'null';
+// 시험 실행이 읽고 쓴다. cursor를 바꾸면 실제 마우스를 움직이지 않고 끌기를 흉내 낸다.
+export const dragBoxWatch = { cursor: (): Electron.Point => screen.getCursorScreenPoint(), event: (e: unknown): void => dragBoxEvent(e), active: (): boolean => dragBoxTimer !== null };
+
+function sendDragBox(rect: HoleRect | null): void {
+  const text = JSON.stringify(rect);
+  if (text === sentBox) return;
+  sentBox = text;
+  sendCommand({ type: 'dragBox', rect });
+}
+
+function stopDragBox(): void {
+  if (dragBoxTimer) clearInterval(dragBoxTimer);
+  dragBoxTimer = null;
+  sendDragBox(null);
+}
+
+/** 훅이 바탕화면에서 왼쪽 단추를 눌렀거나 뗐다고 알렸다(누른 자리는 실제 픽셀). 아이콘을 누른 것은 아이콘 옮기기라 상자가 없다. */
+function dragBoxEvent(e: unknown): void {
+  const { kind, x, y } = (typeof e === 'object' && e !== null ? e : {}) as { kind?: unknown; x?: unknown; y?: unknown };
+  stopDragBox();
+  if (kind !== 'down' || typeof x !== 'number' || typeof y !== 'number') return;
+  const start = screen.screenToDipPoint({ x, y });
+  if (iconRects.some((r) => start.x >= r.x && start.x < r.x + r.width && start.y >= r.y && start.y < r.y + r.height)) return;
+  const until = Date.now() + DRAG_BOX_MAX_MS;
+  dragBoxTimer = setInterval(() => {
+    const win = getWindow();
+    if (!win || windowState.hidden || windowState.adjusting || !win.isVisible() || Date.now() > until) return stopDragBox();
+    sendDragBox(dragBoxIn(start, dragBoxWatch.cursor(), win.getBounds()));
+  }, DRAG_BOX_MS);
+}
+
 /**
  * 창이 마우스를 바탕화면으로 보낼지(화면이 마우스 자리를 보고 알린다: 단추가 아닌 달력 위, 아이콘 자리). 입력 중, 조정 중에는 받는다.
  * armed는 그 자리가 날짜 칸이라는 뜻이다. 그때 훅이 두 번 누르기와 오른쪽 누르기를 알아챈다.
@@ -488,6 +525,10 @@ function startIconWatch(): void {
       deskClick(((m as { deskClick: unknown }).deskClick ?? {}) as { kind?: unknown; x?: unknown; y?: unknown });
       return;
     }
+    if (typeof m === 'object' && m !== null && 'dragBox' in m) {
+      dragBoxEvent((m as { dragBox: unknown }).dragBox);
+      return;
+    }
     if (typeof m === 'object' && m !== null && 'deskPress' in m) {
       // 편집 화면이 떠 있는 동안만 화면에 넘긴다: 창이 초점을 잃은 것이 누르기 때문인지 가린다(editor.ts).
       if (windowState.interactive) sendCommand({ type: 'deskPress' });
@@ -520,6 +561,7 @@ function startIconWatch(): void {
   });
   child.on('exit', () => {
     if (iconWorker === child) iconWorker = null;
+    stopDragBox(); // 뗌을 알릴 훅이 없다
     if (quitting) return;
     iconGrid = null;
     applyIconGrid();

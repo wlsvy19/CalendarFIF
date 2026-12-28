@@ -29,6 +29,7 @@ import { mountAdjust } from './desktop/adjust';
 import { makeDraggable, sessionMemory } from './desktop/dragSheet';
 import { mountDesktopSettings } from './desktop/settingsPages';
 import { mountCellMenu } from './desktop/cellMenu';
+import { createDragBox } from './desktop/dragBox';
 import { mountIconHoles } from './desktop/iconHoles';
 import { cellKeyAt, createQuickReopen } from './desktop/quickReopen';
 import { refocusText } from './desktop/imeRefocus';
@@ -927,6 +928,7 @@ function mountMain(root: HTMLElement, session: Session): { destroy(): void } {
 }
 
 let adjust: { destroy(): void } | null = null;
+const showDragBox = createDragBox(document.body);
 bridge?.onCommand((c) => {
   switch (c.type) {
     case 'today':
@@ -947,6 +949,9 @@ bridge?.onCommand((c) => {
       break;
     case 'deskClick':
       deskActions?.deskClick(c.kind, c.x, c.y);
+      break;
+    case 'dragBox':
+      showDragBox(c.rect);
       break;
     case 'deskPress':
       window.dispatchEvent(new Event(DESK_PRESS_EVENT));

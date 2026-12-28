@@ -40,6 +40,8 @@ export type DesktopCommand =
   | { type: 'deskPress' }
   /** 흘려보내는 동안 커서가 창 위에서 움직였다(메인이 읽은 자리, 창 좌표). forward로 오는 움직임이 끊겨도 단추 위인지 다시 정하게 한다. */
   | { type: 'pointer'; x: number; y: number }
+  /** 바탕화면에서 끄는 동안의 선택 상자(창 좌표). 달력이 자기 위에 그린다. null이면 없앤다(dragBox.ts). */
+  | { type: 'dragBox'; rect: HoleRect | null }
   /** 메인이 흘려보내기를 풀었다(숨기기, 보이기). 화면은 알린 것을 잊고 다음 움직임에 다시 알린다. */
   | { type: 'mouseReset' };
 

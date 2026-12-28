@@ -27,7 +27,7 @@ PC(Windows)와 아이폰에서 날짜별 메모를 양방향으로 동기화하�
 | `docs/superpowers/specs/2026-11-15-memo-tools-design.md` | 편집 화면 도구(완료, 배경, 알림, 카운트다운), 알림, 카운트다운, 셀 설정 설계. 알림 문서 `users/{uid}/data/events`, 아이폰 알림은 Scriptable이 예약. |
 | `docs/superpowers/plans/2026-11-15-memo-tools.md` | 그 구현 계획(작업 12개). |
 | `docs/superpowers/2026-11-15-memo-tools-results.md` | 그 결과. 확인된 것, 직접 봐야 하는 것, 정한 것, 미뤄 둔 것, PC 앱 꾸리기가 막힌 일. |
-| `docs/superpowers/specs/2026-12-28-desk-skins-design.md` | PC 앱, 웹앱, 아이폰 위젯의 테마(카테고리 여섯, 모두 24개) 설계와 결과. 16개는 Unsplash의 무료 사진이다(사진 테마를 더하거나 바꾸는 방법도 있다). 위젯 뒤의 그림을 다시 만드는 방법도 있다. DesktopCal 3.35의 테마 기능을 조사한 것도 여기 있다. |
+| `docs/superpowers/specs/2026-12-28-desk-skins-design.md` | PC 앱, 웹앱, 아이폰 위젯의 테마(카테고리 일곱, 모두 30개) 설계와 결과. 22개는 Unsplash의 무료 사진이다(사진 테마를 더하거나 바꾸는 방법도 있다). 위젯 뒤의 그림을 다시 만드는 방법도 있다. DesktopCal 3.35의 테마 기능을 조사한 것도 여기 있다. |
 
 ## 지금 상태 (2026-11-15)
 
