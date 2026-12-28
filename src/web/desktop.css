@@ -144,6 +144,12 @@
   --skin-art: url('./assets/skin-city.svg'); --skin-art-h: 52%;
   --skin-sky: linear-gradient(to top, rgba(238, 136, 84, 0.84) 12%, rgba(196, 92, 116, 0.74) 34%, rgba(74, 58, 104, 0.68) 58%, rgba(24, 36, 66, 0.62) 100%);
 }
+:root.desk[data-skin="city3d"],
+:root.desk .skin-shot[data-skin="city3d"] {
+  --skin-radius: 5px; --skin-line: rgba(222, 206, 246, 0.2); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-city3d.svg'); --skin-art-h: 80%;
+  --skin-sky: linear-gradient(to top, rgba(226, 138, 104, 0.9) 46%, rgba(178, 86, 120, 0.8) 62%, rgba(70, 54, 112, 0.74) 80%, rgba(24, 30, 66, 0.7) 100%);
+}
 :root.desk[data-skin="sea"],
 :root.desk .skin-shot[data-skin="sea"] {
   --skin-radius: 12px; --skin-line: rgba(16, 74, 98, 0.18); --skin-bar: var(--desk-cell-bg);
@@ -184,6 +190,10 @@
 
 :root.desk[data-skin] .calendar .cell { border-radius: var(--skin-radius); }
 :root.desk[data-skin] .calendar .cell:not(.today) { box-shadow: inset 0 0 0 1px var(--skin-line); }
+/* 도시 3D의 칸은 도시 위에 뜬 유리판이다: 위 모서리는 빛나고 아래는 두께가 보이고 밑에 그림자가 진다. */
+:root.desk[data-skin="city3d"] .calendar .cell:not(.today) {
+  box-shadow: inset 0 0 0 1px var(--skin-line), inset 0 1px 0 rgba(255, 238, 220, 0.4), inset 0 -3px 0 rgba(8, 5, 24, 0.42), 0 3px 5px rgba(8, 5, 24, 0.5);
+}
 :root.desk[data-skin] .calendar .cell.today .num { padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--desk-today) 26%, transparent); }
 /* 밝은 테마(한지, 바다)의 오늘: 어두운 바깥 선과 진한 물이 밝은 종이에서는 얼룩처럼 보여 옅게 한다. 3px 테두리는 그대로다. */
 :root.desk:is([data-skin="paper"], [data-skin="sea"]) .calendar .cell.today {

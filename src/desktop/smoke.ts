@@ -975,7 +975,7 @@ async function settings(_rt: Runtime, desk: Desk): Promise<Result> {
   // 테마를 하나씩 골라 찍고 기본값으로 되돌린다. 되돌아왔는지는 바로 아래의 칸 배경(처음 색)으로도 본다.
   await clickTab('테마');
   const skins: string[] = [];
-  for (const id of ['paper', 'night', 'city', 'sea', 'forest', 'space', 'default']) {
+  for (const id of ['paper', 'night', 'city', 'city3d', 'sea', 'forest', 'space', 'default']) {
     skins.push((await js(win, `(() => { document.querySelector('.skin-card input[value="${id}"]').click(); return [document.documentElement.dataset.skin ?? '', JSON.parse(localStorage.getItem('calfif.appearance')).skin, getComputedStyle(document.querySelector('.calendar .cell')).borderRadius].join(' '); })()`)) as string);
     if (id !== 'default') {
       await sleep(400);
@@ -1049,7 +1049,7 @@ async function settings(_rt: Runtime, desk: Desk): Promise<Result> {
   const fields = { before, moved, far, again, opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, tabs, skins, interactiveWhileOpen, cellBg, savedTransparency, hotkey, registeredWhileInteractive, registeredWhileInteractiveAfterApply, registeredAfterClose, pausedBeforeRecreate, registeredAfterRecreate, focusableAfterRecreate, reloadFocusable, reloadRegistered, startSwitchDisabled, noneRegistered, closed, interactiveAfterClose, atBottomAfterClose, loginItemCalls };
   const checks = {
     opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, tabs: JSON.stringify(tabs) === JSON.stringify(['캘린더', '셀', '테마', '글꼴 및 색상', '고급', '계정']), interactiveWhileOpen,
-    skins: JSON.stringify(skins) === JSON.stringify(['paper paper 10px', 'night night 8px', 'city city 3px', 'sea sea 12px', 'forest forest 7px', 'space space 14px', ' default 4px']),
+    skins: JSON.stringify(skins) === JSON.stringify(['paper paper 10px', 'night night 8px', 'city city 3px', 'city3d city3d 5px', 'sea sea 12px', 'forest forest 7px', 'space space 14px', ' default 4px']),
     cellBg: cellBg === 'rgba(20, 24, 32, 0.7)', savedTransparency: savedTransparency === 30,
     hotkey: hotkey.accelerator === HIDE_KEY && hotkey.state === 'ok' && hotkey.registered, startSwitchDisabled,
     registeredWhileInteractive: registeredWhileInteractive === 0 && registeredWhileInteractiveAfterApply === 0, registeredAfterClose: registeredAfterClose === 1,

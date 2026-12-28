@@ -25,10 +25,17 @@ export const SKINS: readonly Skin[] = [
     },
   },
   {
-    id: 'city', label: '도시', note: '불 켜진 저녁 빌딩',
+    id: 'city', label: '도시 2D', note: '불 켜진 저녁 빌딩',
     colors: {
       calendarInk: 'F1F5F8', memoInk: 'FFFFFF', calendarBg: '17212B', restBg: '301F2B', todayBorder: '4FD8EB', titleButton: '8BE6F3',
       holidayInk: 'FFC4C8', lunarInk: 'C9D5DF', termInk: '93E9BA', transparency: 38, shadow: false,
+    },
+  },
+  {
+    id: 'city3d', label: '도시 3D', note: '위에서 본 입체 도시',
+    colors: {
+      calendarInk: 'F5F2FA', memoInk: 'FFFFFF', calendarBg: '19162E', restBg: '33172E', todayBorder: 'FFC46B', titleButton: 'FFD596',
+      holidayInk: 'FFCACB', lunarInk: 'D6D3E8', termInk: 'A0F0C4', transparency: 38, shadow: false,
     },
   },
   {
