@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { BrowserWindow, app, protocol, screen, session, utilityProcess, type UtilityProcess } from 'electron';
+import { BrowserWindow, app, globalShortcut, protocol, screen, session, utilityProcess, type UtilityProcess } from 'electron';
 import { CH, type DesktopCommand, type DragKind, type HoleRect } from './api';
 import { applyDrag, clampBounds, layoutKey, resolveBounds, type DisplayInfo, type Rect } from './bounds';
 import { holesIn, iconScreenRects, parseIconGrid, sameHoles, type IconGrid } from './holes';
@@ -250,6 +250,19 @@ export function isFromWindow(e: { sender: Electron.WebContents; senderFrame?: El
   return !!win && e.sender === win.webContents && e.senderFrame === e.sender.mainFrame && isAppUrl(e.senderFrame?.url);
 }
 
+// 조정하는 동안만 Esc를 전역 단축키로 잡아 취소로 쓴다(2026-12-28 사용자: "적용 취소 보이는 상테에서 ESC 누르면 취소 되게").
+// 메뉴에서 연 직후에는 이 창에 초점이 없고, 초점을 달라고 해도 Windows가 막을 때가 있어 화면의 keydown만으로는 덮개를 누른 뒤에야 들었다.
+// 다른 프로그램이 Esc를 먼저 잡아 등록하지 못하면 화면의 keydown(adjust.ts)이 남는다. 단축키 처리 밖에서 창을 움직인다.
+function setAdjusting(on: boolean): void {
+  windowState.adjusting = on;
+  try {
+    if (!on) globalShortcut.unregister('Escape');
+    else if (!globalShortcut.isRegistered('Escape')) globalShortcut.register('Escape', () => setImmediate(() => finishAdjust(false)));
+  } catch (e) {
+    console.error('Esc를 잡지 못했다', e);
+  }
+}
+
 // 위치 및 크기 조정을 연다(메뉴의 "위치 및 크기"와 시험 실행이 부른다).
 export function startAdjust(): void {
   const win = getWindow();
@@ -261,7 +274,7 @@ export function startAdjust(): void {
   }
   adjustBefore = win.getBounds();
   adjustBase = null;
-  windowState.adjusting = step.adjusting;
+  setAdjusting(step.adjusting);
   setPassThrough(false);
   sendHoles(); // 조정하는 동안은 뚫지 않는다
   setFocusable(win, true); // 덮개에서 Esc를 받으려면 눌렀을 때 활성화될 수 있어야 한다
@@ -307,7 +320,7 @@ export function finishAdjust(apply: boolean, event: 'finish' | 'reload' = 'finis
   }
   adjustBefore = null;
   adjustBase = null;
-  windowState.adjusting = step.adjusting;
+  setAdjusting(step.adjusting);
   setFocusable(win, windowState.interactive);
   win.setAlwaysOnTop(settings.alwaysOnTop);
   windowState.alwaysOnTop = settings.alwaysOnTop;
@@ -624,7 +637,7 @@ export function createDesktopWindow(): BrowserWindow {
   currentProgman = 0n;
   mode = null;
   windowState.interactive = false;
-  windowState.adjusting = false;
+  setAdjusting(false);
   windowState.alwaysOnTop = settings.alwaysOnTop;
   win.setAlwaysOnTop(settings.alwaysOnTop);
   adjustBefore = null;

@@ -729,6 +729,22 @@ async function loseOwner(stale: bigint): Promise<Record<string, unknown>> {
 const same = (a: Rect, b: Rect | null | undefined) => !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 const rectOf = (r: Rect): Rect => ({ x: r.x, y: r.y, width: r.width, height: r.height });
 
+// 실제 Esc 키를 한 번 누른다. 이 앱이 Esc를 전역 단축키로 잡고 있을 때만 보낸다(아니면 다른 앱에 간다). 보냈으면 true.
+async function pressEscape(): Promise<boolean> {
+  const koffi = require('koffi') as typeof import('koffi');
+  const u32 = koffi.load('user32.dll');
+  const SendInput = u32.func('uint32_t __stdcall SendInput(uint32_t n, uint8_t *inputs, int size)');
+  if (!(await until(() => globalShortcut.isRegistered('Escape'), 1000))) return false;
+  const keys = new Uint8Array(80); // INPUT(x64) 둘: 누름과 뗌
+  const v = new DataView(keys.buffer);
+  for (const at of [0, 40]) {
+    v.setUint32(at, 1, true);
+    v.setUint16(at + 8, 0x1b, true);
+    v.setUint32(at + 12, at ? 2 : 0, true);
+  }
+  return SendInput(2, keys, 40) === 2;
+}
+
 // 위치 조정을 앱 안의 길(IPC 메시지와 setBounds)로만 움직여 본다. 마우스 입력은 흉내 내지 않는다.
 async function bounds(rt: Runtime): Promise<Result> {
   const win = getWindow();
@@ -759,6 +775,18 @@ async function bounds(rt: Runtime): Promise<Result> {
   const cancelled = rectOf(win.getBounds());
   const overlayClosedAfterCancel = await overlayOpen(false);
 
+  // 메뉴에서 연 뒤 아무 데도 누르지 않고 Esc: 옮긴 것이 취소된다(2026-12-28 사용자).
+  startAdjust();
+  await overlayOpen(true);
+  await send('dragStart()');
+  await send("drag('move', -120, 0)");
+  await until(() => win.getBounds().x !== initial.x, 3000);
+  const escSent = await pressEscape();
+  const escCancelled = escSent && (await until(() => !windowState.adjusting, 3000)) && same(rectOf(win.getBounds()), initial) && (await overlayOpen(false));
+  if (windowState.adjusting) await send('adjustDone(false)');
+  await until(() => !windowState.adjusting, 3000);
+  const escReleased = !globalShortcut.isRegistered('Escape'); // 끝나면 다른 앱이 Esc를 쓸 수 있다
+
   startAdjust();
   await send('dragStart()');
   await send("drag('se', -200, -100)");
@@ -775,7 +803,7 @@ async function bounds(rt: Runtime): Promise<Result> {
   const reloaded = resolveBounds(saved.settings.bounds, displays);
   const fields = {
     layoutKey: key, initial, offscreen, cancelled, cancelRestored: same(cancelled, initial), applied, savedBounds, reloaded,
-    settingsStatus: saved.status, alwaysOnTop: [topDuring, topAfter], atBottomAfter, loginItemCalls, overlayShown, overlayClosedAfterCancel, overlayClosedAfterApply,
+    settingsStatus: saved.status, alwaysOnTop: [topDuring, topAfter], atBottomAfter, loginItemCalls, overlayShown, overlayClosedAfterCancel, overlayClosedAfterApply, escSent, escCancelled, escReleased, escAfterApply: globalShortcut.isRegistered('Escape'),
   };
   const checks = {
     initialIsDefault: same(initial, defaultBounds(displays)),
@@ -784,7 +812,7 @@ async function bounds(rt: Runtime): Promise<Result> {
     appliedWidth: applied.width === initial.width - 200 && applied.height === initial.height - 100,
     savedMatches: same(applied, savedBounds), reloadedMatches: same(applied, reloaded),
     alwaysOnTop: topDuring === true && topAfter === false, atBottomAfter,
-    overlay: overlayShown && overlayClosedAfterCancel && overlayClosedAfterApply, loginItemCalls: loginItemCalls === 0,
+    overlay: overlayShown && overlayClosedAfterCancel && overlayClosedAfterApply, escCancelled, escReleased: escReleased && !globalShortcut.isRegistered('Escape'), loginItemCalls: loginItemCalls === 0,
   };
   return { fields, checks };
 }
