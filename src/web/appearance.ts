@@ -7,7 +7,8 @@ export type AlarmTone = 'none' | 'chime' | 'bell';
 export type DeskTheme = 'system' | 'light' | 'dark';
 export type FontSetting = { color: string; size: number };
 /** PC 앱의 테마(설정 → 테마). 색은 skins.ts, 모서리와 선은 desktop.css의 [data-skin]에 있다. */
-export type SkinId = 'default' | 'paper' | 'night' | 'city';
+export const SKIN_IDS = ['default', 'paper', 'night', 'city', 'sea', 'forest', 'space'] as const;
+export type SkinId = (typeof SKIN_IDS)[number];
 /** 테마가 바꾸는 값. 글자 크기, 칸 간격, 배치는 테마가 건드리지 않는다. */
 export type SkinColors = {
   calendarInk: string; memoInk: string; calendarBg: string; restBg: string; todayBorder: string; titleButton: string;
@@ -95,7 +96,7 @@ function readSkinColors(v: unknown): SkinColors {
 export function parseAppearance(input: unknown): Appearance {
   const raw: Raw = isObject(input) ? input : {};
   const d = DEFAULT_APPEARANCE;
-  const skin = readChoice(raw.skin, ['default', 'paper', 'night', 'city'] as const, d.skin);
+  const skin = readChoice(raw.skin, SKIN_IDS, d.skin);
   return {
     version: 1,
     layout: readChoice(raw.layout, ['floating', 'month', 'week', 'days'] as const, d.layout),

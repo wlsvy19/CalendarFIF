@@ -129,19 +129,40 @@
  * 테마(설정 → 테마, 2026-12-28 사용자: DesktopCal처럼 테마를 고르게). 색은 skins.ts가 --desk-*로 주고, 여기에는 모서리와 선과 바탕만 있다.
  * 기본값에는 data-skin이 없어 이 규칙이 하나도 걸리지 않는다. .skin-shot은 설정의 테마 카드에 든 작은 달력이다.
  */
-:root.desk .skin-shot { --skin-radius: 4px; --skin-line: transparent; --skin-bar: transparent; }
+:root.desk .skin-shot { --skin-radius: 4px; --skin-line: transparent; --skin-bar: transparent; --skin-art: none; --skin-art-h: 50%; --skin-sky: none; }
 :root.desk[data-skin="paper"],
 :root.desk .skin-shot[data-skin="paper"] { --skin-radius: 10px; --skin-line: rgba(90, 74, 44, 0.24); --skin-bar: var(--desk-cell-bg); }
 :root.desk[data-skin="night"],
 :root.desk .skin-shot[data-skin="night"] { --skin-radius: 8px; --skin-line: rgba(150, 176, 232, 0.22); --skin-bar: var(--desk-cell-bg); }
-:root.desk[data-skin="city"],
-:root.desk .skin-shot[data-skin="city"] { --skin-radius: 3px; --skin-line: rgba(176, 206, 226, 0.2); --skin-bar: var(--desk-cell-bg); }
 
-/* 도시: 저녁 하늘과 스카이라인을 칸 뒤에 깐다(직접 그린 assets/skin-city.svg, 가로로 이어진다). 하늘은 반투명이라 바탕화면이 옅게 비친다.
+/* 그림이 있는 테마: 칸 뒤에 반투명한 하늘(--skin-sky)과 직접 그린 그림(--skin-art, 가로로 이어진다)을 깐다. 하늘로 바탕화면이 옅게 비친다.
    DesktopCal의 테마는 색과 배경 그림이 한 벌이라 그림을 넣었다. Windows의 배경화면은 건드리지 않는다.
-   하늘이 밝아지면 글자가 안 보이므로 색을 고치면 skins.test.ts의 대비 시험을 돌린다. */
-:root.desk { --city-sky: linear-gradient(to top, rgba(238, 136, 84, 0.84) 12%, rgba(196, 92, 116, 0.74) 34%, rgba(74, 58, 104, 0.68) 58%, rgba(24, 36, 66, 0.62) 100%); }
-:root.desk[data-skin="city"] .calendar { background: url('./assets/skin-city.svg') 0 100% / auto 52% repeat-x content-box, var(--city-sky) content-box; }
+   하늘이나 그림의 색을 고치면 글자가 안 보일 수 있으므로 skins.test.ts의 대비 시험을 돌린다(여기와 SVG에서 색을 읽는다). */
+:root.desk[data-skin="city"],
+:root.desk .skin-shot[data-skin="city"] {
+  --skin-radius: 3px; --skin-line: rgba(176, 206, 226, 0.2); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-city.svg'); --skin-art-h: 52%;
+  --skin-sky: linear-gradient(to top, rgba(238, 136, 84, 0.84) 12%, rgba(196, 92, 116, 0.74) 34%, rgba(74, 58, 104, 0.68) 58%, rgba(24, 36, 66, 0.62) 100%);
+}
+:root.desk[data-skin="sea"],
+:root.desk .skin-shot[data-skin="sea"] {
+  --skin-radius: 12px; --skin-line: rgba(16, 74, 98, 0.18); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-sea.svg'); --skin-art-h: 56%;
+  --skin-sky: linear-gradient(to top, rgba(255, 238, 208, 0.9) 34%, rgba(196, 230, 240, 0.8) 60%, rgba(116, 190, 226, 0.72) 100%);
+}
+:root.desk[data-skin="forest"],
+:root.desk .skin-shot[data-skin="forest"] {
+  --skin-radius: 7px; --skin-line: rgba(196, 226, 198, 0.18); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-forest.svg'); --skin-art-h: 60%;
+  --skin-sky: linear-gradient(to top, rgba(190, 204, 168, 0.82) 38%, rgba(120, 158, 146, 0.74) 66%, rgba(40, 76, 80, 0.68) 100%);
+}
+:root.desk[data-skin="space"],
+:root.desk .skin-shot[data-skin="space"] {
+  --skin-radius: 14px; --skin-line: rgba(196, 182, 244, 0.2); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-space.svg'); --skin-art-h: 100%;
+  --skin-sky: linear-gradient(to top, rgba(24, 32, 92, 0.86), rgba(48, 26, 86, 0.82) 52%, rgba(12, 10, 34, 0.86) 100%);
+}
+:root.desk[data-skin] .calendar { background: var(--skin-art, none) 0 100% / auto var(--skin-art-h, 50%) repeat-x content-box, var(--skin-sky, none) content-box; }
 
 /* 머리, 요일 줄, 주 번호, 카운트다운도 칸과 같은 바탕에 둔다. 바탕화면 그림 위에 바로 쓰면 한지의 먹 글씨가 어두운 그림에서 안 보인다. */
 :root.desk[data-skin] .calendar .app-head {
@@ -164,15 +185,14 @@
 :root.desk[data-skin] .calendar .cell { border-radius: var(--skin-radius); }
 :root.desk[data-skin] .calendar .cell:not(.today) { box-shadow: inset 0 0 0 1px var(--skin-line); }
 :root.desk[data-skin] .calendar .cell.today .num { padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--desk-today) 26%, transparent); }
-/* 한지의 오늘: 어두운 바깥 선과 진한 물이 밝은 종이에서는 얼룩처럼 보여 옅게 한다. 3px 테두리는 그대로다. */
-:root.desk[data-skin="paper"] .calendar .cell.today {
+/* 밝은 테마(한지, 바다)의 오늘: 어두운 바깥 선과 진한 물이 밝은 종이에서는 얼룩처럼 보여 옅게 한다. 3px 테두리는 그대로다. */
+:root.desk:is([data-skin="paper"], [data-skin="sea"]) .calendar .cell.today {
   box-shadow: inset 0 0 0 3px var(--desk-today), 0 0 10px 0 color-mix(in srgb, var(--desk-today) 45%, transparent);
   background-image: linear-gradient(color-mix(in srgb, var(--desk-today) 7%, transparent), color-mix(in srgb, var(--desk-today) 7%, transparent));
 }
-/* 날짜에 고른 배경색: 색조는 두고 밝기만 테마에 맞춘다. 그대로 깔면 한지의 먹 글씨가 검정과 남색 위에서, 밤하늘의 흰 글씨가 노랑 위에서 안 보인다. */
-:root.desk[data-skin="paper"] .calendar .cell[data-color] { background-color: oklch(from var(--day-color) max(l, 0.87) min(c, 0.11) h / max(var(--desk-day-pct), 88%)); }
-:root.desk[data-skin="night"] .calendar .cell[data-color],
-:root.desk[data-skin="city"] .calendar .cell[data-color] { background-color: oklch(from var(--day-color) min(l, 0.38) min(c, 0.1) h / max(var(--desk-day-pct), 88%)); }
+/* 날짜에 고른 배경색: 색조는 두고 밝기만 테마에 맞춘다. 그대로 깔면 밝은 테마(한지, 바다)의 먹 글씨가 검정과 남색 위에서, 어두운 테마의 흰 글씨가 노랑 위에서 안 보인다. */
+:root.desk[data-skin] .calendar .cell[data-color] { background-color: oklch(from var(--day-color) min(l, 0.38) min(c, 0.1) h / max(var(--desk-day-pct), 88%)); }
+:root.desk:is([data-skin="paper"], [data-skin="sea"]) .calendar .cell[data-color] { background-color: oklch(from var(--day-color) max(l, 0.87) min(c, 0.11) h / max(var(--desk-day-pct), 88%)); }
 
 :root.desk.content-hidden .memo { visibility: hidden; }
 
@@ -536,7 +556,7 @@
 /* 설정의 테마 카드 */
 :root.desk .skin-row .srow-label { display: none; } /* 쪽 이름과 같은 말이라 보이지 않게 한다. 읽어 주는 이름은 카드 묶음에 있다. */
 :root.desk .skin-row .srow-ctl { flex: 1 1 100%; }
-:root.desk .skin-cards { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+:root.desk .skin-cards { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 :root.desk .skin-card { position: relative; display: grid; align-content: start; gap: 1px; padding: 6px 6px 8px; border: 1px solid var(--hairline); border-radius: 12px; cursor: pointer; }
 :root.desk .skin-card:hover { background: var(--surface-2); }
 :root.desk .skin-card:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -549,19 +569,16 @@
   display: grid;
   grid-template-rows: auto 1fr;
   gap: 3px;
-  height: 92px;
+  height: 84px;
   padding: 7px;
   border-radius: 8px;
   overflow: hidden;
-  background: linear-gradient(150deg, #7fa8b8 0%, #3f6f86 45%, #26485a 100%);
+  background:
+    var(--skin-art) 0 100% / auto min(100%, var(--skin-art-h) * 1.4) repeat-x,
+    var(--skin-sky),
+    linear-gradient(150deg, #7fa8b8 0%, #3f6f86 45%, #26485a 100%);
   font-size: 8px;
   line-height: 1.2;
-}
-:root.desk .skin-shot[data-skin="city"] {
-  background:
-    url('./assets/skin-city.svg') 0 100% / auto 74% repeat-x,
-    var(--city-sky),
-    linear-gradient(150deg, #7fa8b8 0%, #3f6f86 45%, #26485a 100%);
 }
 :root.desk .skin-shot .shot-bar { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px; border-radius: calc(var(--skin-radius) * 0.45); background: var(--skin-bar); color: var(--desk-cal-ink); font-size: 9px; }
 :root.desk .skin-shot .shot-bar i { width: 14px; height: 4px; border-radius: 2px; background: var(--desk-btn); opacity: 0.8; }

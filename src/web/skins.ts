@@ -1,13 +1,13 @@
 /**
  * PC 앱의 테마(설정 → 테마). DesktopCal 3.35의 테마 고르기를 따른 것이고 테마의 모습은 새로 만들었다.
  * 고르면 모양 설정의 색을 바꿔 쓰고, 테마를 쓰기 전의 색은 skinBackup에 두었다가 기본값을 고르면 되돌린다.
- * 모서리, 선, 머리의 바탕, 뒤에 까는 그림은 desktop.css의 [data-skin]에 있다. 테마를 더하려면 두 곳과 SkinId에 더한다.
+ * 모서리, 선, 머리의 바탕, 뒤에 까는 그림은 desktop.css의 [data-skin]에 있다. 테마를 더하려면 두 곳과 SKIN_IDS에 더한다.
  */
 import { DEFAULT_APPEARANCE, type Appearance, type SkinColors, type SkinId } from './appearance';
 
 export type Skin = { id: SkinId; label: string; note: string; colors: SkinColors | null };
 
-// 색은 바탕화면이 검거나 흴 때 모두 글자 대비가 4.5를 넘게 골랐다(skins.test.ts). 도시는 칸 뒤에 하늘 그림이 한 겹 더 있어 칸을 더 비치게 했다.
+// 색은 바탕화면이 검거나 흴 때 모두 글자 대비가 4.5를 넘게 골랐다(skins.test.ts). 그림이 있는 테마는 칸 뒤에 하늘이 한 겹 더 있어 칸을 더 비치게 했다.
 export const SKINS: readonly Skin[] = [
   { id: 'default', label: '기본값', note: '내가 고른 색', colors: null },
   {
@@ -29,6 +29,27 @@ export const SKINS: readonly Skin[] = [
     colors: {
       calendarInk: 'F1F5F8', memoInk: 'FFFFFF', calendarBg: '17212B', restBg: '301F2B', todayBorder: '4FD8EB', titleButton: '8BE6F3',
       holidayInk: 'FFC4C8', lunarInk: 'C9D5DF', termInk: '93E9BA', transparency: 38, shadow: false,
+    },
+  },
+  {
+    id: 'sea', label: '바다', note: '한낮의 파도와 돛단배',
+    colors: {
+      calendarInk: '10293A', memoInk: '0C2130', calendarBg: 'F3FAFC', restBg: 'FDEFEA', todayBorder: 'BE3517', titleButton: '0A4E69',
+      holidayInk: '951024', lunarInk: '274A5D', termInk: '0A4D2C', transparency: 28, shadow: false,
+    },
+  },
+  {
+    id: 'forest', label: '숲', note: '안개 낀 아침 전나무',
+    colors: {
+      calendarInk: 'EFF6EC', memoInk: 'FFFFFF', calendarBg: '10241C', restBg: '2B201D', todayBorder: 'BDE86C', titleButton: 'CDEE96',
+      holidayInk: 'FFCFC6', lunarInk: 'D0DED2', termInk: 'A9F0BC', transparency: 32, shadow: false,
+    },
+  },
+  {
+    id: 'space', label: '우주', note: '별과 고리 행성',
+    colors: {
+      calendarInk: 'F0ECFB', memoInk: 'FFFFFF', calendarBg: '15122B', restBg: '2C1530', todayBorder: 'C9A9FF', titleButton: 'D6C1FF',
+      holidayInk: 'FFC2CE', lunarInk: 'CECCE8', termInk: '9BEDC7', transparency: 36, shadow: false,
     },
   },
 ];

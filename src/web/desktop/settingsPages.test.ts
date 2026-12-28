@@ -251,11 +251,11 @@ it('셀 쪽에 알림 시각 표시와 리마인드 알람이 있다', () => {
 const card = (root: HTMLElement, name: string) => [...root.querySelectorAll<HTMLElement>('.skin-card')].find((c) => c.querySelector('.skin-name')?.textContent === name)!;
 const picked = (root: HTMLElement) => [...root.querySelectorAll<HTMLInputElement>('.skin-card input')].filter((i) => i.checked).map((i) => i.value);
 
-it('테마 쪽: 카드 넷이 미리보기와 함께 있고, 누르면 바로 알리고, 기본값이면 되돌린다', () => {
+it('테마 쪽: 카드 일곱이 미리보기와 함께 있고, 누르면 바로 알리고, 기본값이면 되돌린다', () => {
   const { root, onAppearance } = mount();
   tab(root, '테마').click();
-  expect([...root.querySelectorAll('.skin-name')].map((n) => n.textContent)).toEqual(['기본값', '한지', '밤하늘', '도시']);
-  expect([...root.querySelectorAll<HTMLElement>('.skin-shot')].map((s) => s.dataset.skin)).toEqual(['default', 'paper', 'night', 'city']);
+  expect([...root.querySelectorAll('.skin-name')].map((n) => n.textContent)).toEqual(['기본값', '한지', '밤하늘', '도시', '바다', '숲', '우주']);
+  expect([...root.querySelectorAll<HTMLElement>('.skin-shot')].map((s) => s.dataset.skin)).toEqual(['default', 'paper', 'night', 'city', 'sea', 'forest', 'space']);
   expect(picked(root)).toEqual(['default']);
   expect(root.querySelector('.scrim')!.classList.contains('clear')).toBe(true);
   card(root, '한지').querySelector('input')!.click();

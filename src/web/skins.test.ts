@@ -10,8 +10,8 @@ const mine: Appearance = {
 };
 
 describe('테마 고르기', () => {
-  it('기본값 하나와 테마 셋이 있다', () => {
-    expect(SKINS.map((s) => [s.id, s.label])).toEqual([['default', '기본값'], ['paper', '한지'], ['night', '밤하늘'], ['city', '도시']]);
+  it('기본값 하나와 테마 여섯이 있다', () => {
+    expect(SKINS.map((s) => [s.id, s.label])).toEqual([['default', '기본값'], ['paper', '한지'], ['night', '밤하늘'], ['city', '도시'], ['sea', '바다'], ['forest', '숲'], ['space', '우주']]);
   });
   it('테마는 색과 투명도와 그림자만 바꾸고 글자 크기와 배치는 그대로 둔다', () => {
     const a = applySkin(mine, 'paper');
@@ -22,7 +22,9 @@ describe('테마 고르기', () => {
   });
   it('기본값으로 돌아가면 테마를 쓰기 전의 색이 그대로 돌아온다. 테마를 바꿔 가며 써도 같다', () => {
     expect(applySkin(applySkin(mine, 'paper'), 'default')).toEqual(mine);
-    expect(applySkin(applySkin(applySkin(applySkin(mine, 'paper'), 'night'), 'city'), 'default')).toEqual(mine);
+    expect(applySkin(SKINS.reduce((a, s) => applySkin(a, s.id), applySkin(mine, 'paper')), 'default')).toEqual(mine);
+    const through = SKINS.filter((s) => s.colors).reduce((a, s) => applySkin(a, s.id), mine);
+    expect([through.skin, applySkin(through, 'default')]).toEqual(['space', mine]);
   });
   it('테마를 쓰는 동안 바꾼 글자 크기와 배치는 기본값으로 가도 남고, 고친 색은 버린다', () => {
     const tweaked: Appearance = { ...applySkin(mine, 'night'), todayBorder: '00FF00', cellGap: 2, memoFont: { color: '111111', size: 12 } };
@@ -74,26 +76,41 @@ const contrast = (a: number[], b: number[]): number => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-// 도시는 칸과 바탕화면 사이에 반투명한 하늘을 한 겹 깐다(desktop.css의 --city-sky). 그 색마다 본다.
-const citySky = (): number[][] => {
-  const css = readFileSync(join(import.meta.dirname, 'desktop.css'), 'utf8').match(/--city-sky:([^;]+);/)?.[1] ?? '';
-  return [...css.matchAll(/rgba\(([^)]+)\)/g)].map((m) => m[1].split(',').map(Number));
-};
-it('도시의 하늘은 색이 셋 이상이다', () => {
-  expect(citySky().length).toBeGreaterThanOrEqual(3);
+// 그림이 있는 테마는 칸과 바탕화면 사이에 반투명한 하늘(--skin-sky)과 그림(--skin-art)을 깐다. desktop.css와 SVG에서 색을 읽어 그 위에서도 본다.
+const css = readFileSync(join(import.meta.dirname, 'desktop.css'), 'utf8');
+const hex = (h: string): number[] => channels(h.replace('#', ''));
+function scene(id: string): { sky: number[][]; art: { color: number[]; dot: boolean }[] } {
+  const block = css.match(new RegExp(`\\.skin-shot\\[data-skin="${id}"\\] \\{([^}]*)\\}`))?.[1] ?? '';
+  const sky = [...(block.match(/--skin-sky:([^;]+);/)?.[1] ?? '').matchAll(/rgba\(([^)]+)\)/g)].map((m) => m[1].split(',').map(Number));
+  const file = block.match(/--skin-art: url\('([^']+)'\)/)?.[1];
+  const svg = file ? readFileSync(join(import.meta.dirname, file), 'utf8') : '';
+  // class="dot"은 창문, 별처럼 글자보다 작은 것이다. 글자 하나를 덮지 못하므로 기준을 낮게 본다.
+  const art = [...svg.matchAll(/<[a-z]+ [^>]*>/gi)].flatMap(([tag]) =>
+    [...tag.matchAll(/(?:fill|stroke|stop-color)="(#[0-9a-f]{6})"/gi)].map((m) => ({ color: hex(m[1]), dot: tag.includes('class="dot"') })));
+  return { sky, art };
+}
+
+it('도시, 바다, 숲, 우주에는 하늘과 그림이 있다', () => {
+  for (const id of ['city', 'sea', 'forest', 'space']) {
+    expect(scene(id).sky.length, id).toBeGreaterThanOrEqual(3);
+    expect(scene(id).art.length, id).toBeGreaterThanOrEqual(4);
+  }
 });
 
-it.each(['paper', 'night', 'city'] as const)('%s: 어떤 바탕화면 위에서도 글자가 읽힌다', (id) => {
+it.each(SKINS.filter((s) => s.colors).map((s) => s.id))('%s: 어떤 바탕화면 위에서도 글자가 읽힌다', (id) => {
   const a = applySkin(DEFAULT_APPEARANCE, id);
   const alpha = (100 - a.transparency) / 100;
-  const behind = [0, 255].flatMap((wall) => (id === 'city' ? citySky().map(([r, g, b, o]) => [r, g, b].map((v) => v * o + wall * (1 - o))) : [[wall, wall, wall]]));
-  for (const wall of behind) {
+  const { sky, art } = scene(id);
+  const walls = [0, 255].flatMap((w) => (sky.length ? sky.map(([r, g, b, o]) => [r, g, b].map((v) => v * o + w * (1 - o))) : [[w, w, w]]));
+  const behind = [...walls.map((color) => ({ color, dot: false })), ...art];
+  for (const { color, dot } of behind) {
     for (const bg of [a.calendarBg, a.restBg]) {
-      const cell = channels(bg).map((v, i) => v * alpha + wall[i] * (1 - alpha));
+      const cell = channels(bg).map((v, i) => v * alpha + color[i] * (1 - alpha));
+      const where = `${bg} / 뒤 ${color.map(Math.round)}${dot ? ' (작은 것)' : ''}`;
       for (const [name, ink] of Object.entries({ date: a.calendarFont.color, memo: a.memoFont.color, holiday: a.holidayInk, lunar: a.lunarInk, term: a.termInk, button: a.titleButton })) {
-        expect(contrast(channels(ink), cell), `${name} ${ink} / ${bg} / 뒤 ${wall.map(Math.round)}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(channels(ink), cell), `${name} ${ink} / ${where}`).toBeGreaterThanOrEqual(dot ? 3 : 4.5);
       }
-      expect(contrast(channels(a.todayBorder), cell), `오늘 테두리 / ${bg} / 뒤 ${wall.map(Math.round)}`).toBeGreaterThanOrEqual(3);
+      if (!dot) expect(contrast(channels(a.todayBorder), cell), `오늘 테두리 / ${where}`).toBeGreaterThanOrEqual(3);
     }
   }
 });
