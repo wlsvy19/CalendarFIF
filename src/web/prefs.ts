@@ -3,7 +3,8 @@
  * PC 앱은 이것을 쓰지 않는다(appearance.ts의 설정을 쓴다).
  */
 import type { KeyValueStore } from '../sync/outbox';
-import { WEB_APPEARANCE, type Appearance, type AlarmTone, type Bullet } from './appearance';
+import { appearanceVars, DEFAULT_APPEARANCE, SKIN_IDS, WEB_APPEARANCE, type Appearance, type AlarmTone, type Bullet, type SkinId } from './appearance';
+import { applySkin, SKINS } from './skins';
 
 export type ThemeMode = 'auto' | 'light' | 'dark';
 export type Accent = 'blue' | 'pink' | 'gold' | 'purple' | 'green' | 'orange' | 'yellow' | 'sky';
@@ -31,6 +32,8 @@ export type Prefs = {
   showAlarmTime: boolean;
   doneTone: 'none' | 'short';
   alarmTone: AlarmTone;
+  /** 테마. 기본값이 아니면 밝기와 색상(theme, accent) 대신 테마의 것을 쓴다. 고른 밝기와 색상은 그대로 남는다. */
+  skin: SkinId;
 };
 
 export const PREFS_KEY = 'calfif.prefs';
@@ -38,7 +41,7 @@ export const PREFS_KEY = 'calfif.prefs';
 export const DEFAULT_PREFS: Prefs = {
   version: 1, theme: 'auto', accent: 'blue', lunar: true, solarTerms: true, holidays: true, weekNumbers: false, weekStart: 0,
   memoSize: 'medium', showDone: true, doneToBottom: false, bullet: 'dot', bulletPicked: false,
-  cellGap: 'narrow', lineSpacing: 'normal', showAlarmTime: true, doneTone: 'none', alarmTone: 'chime',
+  cellGap: 'narrow', lineSpacing: 'normal', showAlarmTime: true, doneTone: 'none', alarmTone: 'chime', skin: 'default',
 };
 
 /** 칸 사이 간격(px). styles.css의 --cell-gap으로 간다. */
@@ -92,6 +95,7 @@ export function parsePrefs(input: unknown): Prefs {
     showAlarmTime: bool(raw.showAlarmTime, d.showAlarmTime),
     doneTone: choice(raw.doneTone, ['none', 'short'] as const, d.doneTone),
     alarmTone: choice(raw.alarmTone, ['none', 'chime', 'bell'] as const, d.alarmTone),
+    skin: choice(raw.skin, SKIN_IDS, d.skin),
   };
 }
 
@@ -118,11 +122,29 @@ export function prefsAppearance(p: Prefs): Appearance {
   };
 }
 
-/** 밝기와 강조색을 문서(html)에 건다. 색은 변수 둘로 주고, 지금 어느 쪽을 쓸지는 styles.css가 정한다. */
+/** 테마의 색 변수(skins.css가 쓴다). --skin-solid는 비치지 않는 칸 색이다. */
+export function skinVars(id: SkinId): Record<string, string> {
+  const a = applySkin(DEFAULT_APPEARANCE, id);
+  return { ...appearanceVars(a), '--skin-solid': `#${a.calendarBg}` };
+}
+
+/**
+ * 밝기와 강조색과 테마를 문서(html)에 건다. 색은 변수 둘로 주고, 지금 어느 쪽을 쓸지는 styles.css가 정한다.
+ * 테마를 쓰면 편집과 설정 화면도 테마의 밝기와 단추 색을 따른다. 첫 화면 전의 밝기는 index.html이 같은 규칙으로 건다.
+ */
 export function applyPrefs(el: HTMLElement, p: Prefs): void {
-  if (p.theme === 'auto') el.removeAttribute('data-theme');
-  else el.dataset.theme = p.theme;
-  el.style.setProperty('--accent-light', ACCENTS[p.accent].light);
-  el.style.setProperty('--accent-dark', ACCENTS[p.accent].dark);
+  const skin = SKINS.find((s) => s.id === p.skin && s.colors);
+  const theme = skin ? (skin.light ? 'light' : 'dark') : p.theme;
+  if (theme === 'auto') el.removeAttribute('data-theme');
+  else el.dataset.theme = theme;
+  const accent = skin?.colors ? { light: `#${skin.colors.titleButton}`, dark: `#${skin.colors.titleButton}` } : ACCENTS[p.accent];
+  el.style.setProperty('--accent-light', accent.light);
+  el.style.setProperty('--accent-dark', accent.dark);
+  if (skin) el.dataset.skin = skin.id;
+  else el.removeAttribute('data-skin');
+  for (const [name, value] of Object.entries(skinVars(p.skin))) {
+    if (skin) el.style.setProperty(name, value);
+    else el.style.removeProperty(name);
+  }
   el.style.setProperty('--cell-gap', `${CELL_GAP_PX[p.cellGap]}px`);
 }

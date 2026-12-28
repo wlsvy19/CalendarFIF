@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PALETTE } from '../core/color';
 import { applyDeskTheme, DEFAULT_APPEARANCE, parseAppearance, type Appearance } from './appearance';
+import { applyPrefs, DEFAULT_PREFS } from './prefs';
 import { applySkin, SKINS } from './skins';
 
 const mine: Appearance = {
@@ -76,8 +78,8 @@ const contrast = (a: number[], b: number[]): number => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-// 그림이 있는 테마는 칸과 바탕화면 사이에 반투명한 하늘(--skin-sky)과 그림(--skin-art)을 깐다. desktop.css와 SVG에서 색을 읽어 그 위에서도 본다.
-const css = readFileSync(join(import.meta.dirname, 'desktop.css'), 'utf8');
+// 그림이 있는 테마는 칸과 바탕화면 사이에 반투명한 하늘(--skin-sky)과 그림(--skin-art)을 깐다. skins.css와 SVG에서 색을 읽어 그 위에서도 본다.
+const css = readFileSync(join(import.meta.dirname, 'skins.css'), 'utf8');
 const hex = (h: string): number[] => channels(h.replace('#', ''));
 function scene(id: string): { sky: number[][]; art: { color: number[]; dot: boolean }[] } {
   const block = css.match(new RegExp(`\\.skin-shot\\[data-skin="${id}"\\] \\{([^}]*)\\}`))?.[1] ?? '';
@@ -112,5 +114,46 @@ it.each(SKINS.filter((s) => s.colors).map((s) => s.id))('%s: 어떤 바탕화면
       }
       if (!dot) expect(contrast(channels(a.todayBorder), cell), `오늘 테두리 / ${where}`).toBeGreaterThanOrEqual(3);
     }
+  }
+});
+
+// 폰과 웹 화면(skins.css의 :root:not(.desk)). 토요일은 PC와 달리 파란 글씨이고, 배경색을 고른 날은 테마의 칸 색에 섞는다.
+const phoneVar = (id: string, name: string): string => {
+  const light = SKINS.find((s) => s.id === id)?.light === true;
+  const block = css.match(light ? /:root:not\(\.desk\):is\(([^{]*)\) \{([^}]*)\}/ : /:root:not\(\.desk\)\[data-skin\] \{([^}]*)\}/)!;
+  if (light) expect(block[1]).toContain(`[data-skin="${id}"]`);
+  return block.at(-1)!.match(new RegExp(`${name}: ([^;]+);`))![1];
+};
+it.each(SKINS.filter((s) => s.colors).map((s) => s.id))('%s: 폰 화면의 토요일과 배경색을 고른 날도 읽힌다', (id) => {
+  const a = applySkin(DEFAULT_APPEARANCE, id);
+  const alpha = (100 - a.transparency) / 100;
+  const { sky, art } = scene(id);
+  const base = hex(phoneVar(id, '--skin-base'));
+  const behind = [...(sky.length ? sky.map(([r, g, b, o]) => [r, g, b].map((v, i) => v * o + base[i] * (1 - o))) : [base]), ...art.filter((x) => !x.dot).map((x) => x.color)];
+  for (const back of behind) {
+    const rest = channels(a.restBg).map((v, i) => v * alpha + back[i] * (1 - alpha));
+    expect(contrast(hex(phoneVar(id, '--skin-sat')), rest), `토요일 / 뒤 ${back.map(Math.round)}`).toBeGreaterThanOrEqual(4.5);
+  }
+  const share = parseFloat(phoneVar(id, '--skin-day')) / 100;
+  for (const color of PALETTE) {
+    const cell = channels(a.calendarBg).map((v, i) => v * (1 - share) + channels(color)[i] * share);
+    expect(contrast(channels(a.memoFont.color), cell), `메모 / ${color}`).toBeGreaterThanOrEqual(4.5);
+    for (const ink of [a.lunarInk, a.termInk, a.holidayInk]) expect(contrast(channels(ink), cell), `${ink} / ${color}`).toBeGreaterThanOrEqual(3);
+  }
+});
+
+it('index.html이 첫 화면 전에 거는 밝기가 테마의 밝기와 같다', () => {
+  const html = readFileSync(join(import.meta.dirname, '..', '..', 'index.html'), 'utf8');
+  const code = html.match(/<script>([\s\S]*?)<\/script>/)![1];
+  const run = (prefs: unknown): (string | null)[] => {
+    const root = document.createElement('html');
+    new Function('localStorage', 'document', code)({ getItem: () => JSON.stringify(prefs) }, { documentElement: root });
+    return [root.getAttribute('data-theme'), root.getAttribute('data-skin')];
+  };
+  expect([run({}), run({ theme: 'light' }), run({ theme: 'dark', skin: 'default' })]).toEqual([[null, null], ['light', null], ['dark', null]]);
+  for (const s of SKINS.filter((x) => x.colors)) {
+    const root = document.createElement('html');
+    applyPrefs(root, { ...DEFAULT_PREFS, theme: 'auto', skin: s.id });
+    expect(run({ theme: s.light ? 'dark' : 'light', skin: s.id }), s.id).toEqual([root.dataset.theme, s.id]);
   }
 });

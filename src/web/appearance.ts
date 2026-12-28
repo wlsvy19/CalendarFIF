@@ -6,7 +6,7 @@ export type AlarmTone = 'none' | 'chime' | 'bell';
 /** PC 앱의 밝기(메모 편집 화면, 설정 창, 메뉴. 설정 → 테마 → 밝기). 시스템은 Windows의 앱 모드를 따른다. 달력의 칸은 자기 색 설정을 쓴다. */
 export type DeskTheme = 'system' | 'light' | 'dark';
 export type FontSetting = { color: string; size: number };
-/** PC 앱의 테마(설정 → 테마). 색은 skins.ts, 모서리와 선은 desktop.css의 [data-skin]에 있다. */
+/** 테마(설정의 테마). 색은 skins.ts, 모서리와 선과 그림은 skins.css의 [data-skin]에 있다. */
 export const SKIN_IDS = ['default', 'paper', 'night', 'city', 'city3d', 'sea', 'forest', 'space'] as const;
 export type SkinId = (typeof SKIN_IDS)[number];
 /** 테마가 바꾸는 값. 글자 크기, 칸 간격, 배치는 테마가 건드리지 않는다. */

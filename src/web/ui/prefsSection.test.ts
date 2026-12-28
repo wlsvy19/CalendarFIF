@@ -21,7 +21,7 @@ function mount(prefs: Prefs = DEFAULT_PREFS) {
 it('칸은 화면, 달력, 메모, 셀 넷이고 지금 설정을 보여 준다', () => {
   const m = mount({ ...DEFAULT_PREFS, theme: 'dark', accent: 'gold', lunar: false, weekStart: 1, memoSize: 'large', bullet: 'dot' });
   expect([...m.el.querySelectorAll('.field-label')].map((l) => l.textContent)).toEqual(['화면', '달력', '메모', '셀']);
-  expect([...m.el.querySelectorAll('.pref-name')].map((l) => l.textContent)).toEqual(['밝기', '색상', '음력', '절기와 복날', '공휴일', '주 번호', '한 주의 시작', '글자 크기', '줄 머리', '셀 간격', '줄 간격', '완료된 작업 표시', '완료 작업 맨 아래로', '알림 시각 표시', '편집 완료 알람', '리마인드 알람']);
+  expect([...m.el.querySelectorAll('.pref-name')].map((l) => l.textContent)).toEqual(['테마', '밝기', '색상', '음력', '절기와 복날', '공휴일', '주 번호', '한 주의 시작', '글자 크기', '줄 머리', '셀 간격', '줄 간격', '완료된 작업 표시', '완료 작업 맨 아래로', '알림 시각 표시', '편집 완료 알람', '리마인드 알람']);
   expect([m.checked('prefTheme'), m.checked('prefAccent'), m.checked('prefWeekStart'), m.checked('prefMemoSize'), m.checked('prefBullet')]).toEqual(['dark', 'gold', '1', 'large', 'dot']);
   expect([m.switchOf('음력').checked, m.switchOf('공휴일').checked, m.switchOf('주 번호').checked, m.switchOf('완료된 작업 표시').checked, m.switchOf('완료 작업 맨 아래로').checked]).toEqual([false, true, false, true, false]);
   expect(m.radios('prefTheme').map((b) => b.textContent)).toEqual(['자동', '밝게', '어둡게']);
@@ -72,6 +72,21 @@ it('화살표 키로 옆의 것을 고르고 초점도 따라간다(끝에서 �
   expect([m.last().theme, document.activeElement]).toEqual(['auto', auto]);
   auto.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
   expect(m.last().theme).toBe('dark');
+});
+
+it('테마 카드 여덟이 있고, 누르면 바로 바꾼다. 테마를 쓰는 동안 밝기와 색상은 잠기고 고른 값은 남는다', () => {
+  const m = mount({ ...DEFAULT_PREFS, theme: 'light', accent: 'pink' });
+  const cards = m.radios('prefSkin');
+  expect(cards.map((b) => b.querySelector('.skin-name')!.textContent)).toEqual(['기본값', '한지', '밤하늘', '도시 2D', '도시 3D', '바다', '숲', '우주']);
+  expect(cards.map((b) => b.querySelector<HTMLElement>('.skin-shot')!.dataset.skin)).toEqual(['default', 'paper', 'night', 'city', 'city3d', 'sea', 'forest', 'space']);
+  const locked = (): boolean[] => ['prefTheme', 'prefAccent'].map((id) => m.group(id).closest<HTMLElement>('.pref-row')!.inert);
+  const hint = m.el.querySelector<HTMLElement>('.pref-hint')!;
+  expect([m.checked('prefSkin'), locked(), hint.hidden]).toEqual(['default', [false, false], true]);
+  cards[4].click();
+  expect(m.last()).toEqual({ ...DEFAULT_PREFS, theme: 'light', accent: 'pink', skin: 'city3d' });
+  expect([m.checked('prefSkin'), locked(), hint.hidden]).toEqual(['city3d', [true, true], false]);
+  cards[0].click();
+  expect([m.last(), locked(), hint.hidden]).toEqual([{ ...DEFAULT_PREFS, theme: 'light', accent: 'pink' }, [false, false], true]);
 });
 
 it('목록에 없는 시작 요일이 저장되어 있으면 아무것도 고르지 않은 채로 보인다', () => {

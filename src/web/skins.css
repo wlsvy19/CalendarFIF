@@ -1,0 +1,147 @@
+/*
+ * 테마: PC 앱과 웹앱(폰)이 같이 쓰는 값과 설정의 카드, 그리고 폰과 웹 화면에 입히는 규칙. PC 앱에 입히는 규칙은 desktop.css에 있다.
+ * 글자와 칸의 색은 skins.ts가 --desk-*로 준다. 기본값에는 data-skin이 없어 아래 규칙이 걸리지 않는다. .skin-shot은 설정 카드에 든 작은 달력이다.
+ */
+.skin-shot { --skin-radius: 4px; --skin-line: transparent; --skin-bar: transparent; --skin-art: none; --skin-art-h: 50%; --skin-sky: none; }
+:root[data-skin="paper"],
+.skin-shot[data-skin="paper"] { --skin-radius: 10px; --skin-line: rgba(90, 74, 44, 0.24); --skin-bar: var(--desk-cell-bg); }
+:root[data-skin="night"],
+.skin-shot[data-skin="night"] { --skin-radius: 8px; --skin-line: rgba(150, 176, 232, 0.22); --skin-bar: var(--desk-cell-bg); }
+
+/* 그림이 있는 테마: 칸 뒤에 반투명한 하늘(--skin-sky)과 직접 그린 그림(--skin-art, 가로로 이어진다)을 깐다. 하늘로 바탕화면이 옅게 비친다.
+   DesktopCal의 테마는 색과 배경 그림이 한 벌이라 그림을 넣었다. Windows의 배경화면은 건드리지 않는다.
+   하늘이나 그림의 색을 고치면 글자가 안 보일 수 있으므로 skins.test.ts의 대비 시험을 돌린다(여기와 SVG에서 색을 읽는다). */
+:root[data-skin="city"],
+.skin-shot[data-skin="city"] {
+  --skin-radius: 3px; --skin-line: rgba(176, 206, 226, 0.2); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-city.svg'); --skin-art-h: 52%;
+  --skin-sky: linear-gradient(to top, rgba(238, 136, 84, 0.84) 12%, rgba(196, 92, 116, 0.74) 34%, rgba(74, 58, 104, 0.68) 58%, rgba(24, 36, 66, 0.62) 100%);
+}
+:root[data-skin="city3d"],
+.skin-shot[data-skin="city3d"] {
+  --skin-radius: 5px; --skin-line: rgba(222, 206, 246, 0.2); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-city3d.svg'); --skin-art-h: 80%;
+  --skin-sky: linear-gradient(to top, rgba(226, 138, 104, 0.9) 46%, rgba(178, 86, 120, 0.8) 62%, rgba(70, 54, 112, 0.74) 80%, rgba(24, 30, 66, 0.7) 100%);
+}
+:root[data-skin="sea"],
+.skin-shot[data-skin="sea"] {
+  --skin-radius: 12px; --skin-line: rgba(16, 74, 98, 0.18); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-sea.svg'); --skin-art-h: 56%;
+  --skin-sky: linear-gradient(to top, rgba(255, 238, 208, 0.9) 34%, rgba(196, 230, 240, 0.8) 60%, rgba(116, 190, 226, 0.72) 100%);
+}
+:root[data-skin="forest"],
+.skin-shot[data-skin="forest"] {
+  --skin-radius: 7px; --skin-line: rgba(196, 226, 198, 0.18); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-forest.svg'); --skin-art-h: 60%;
+  --skin-sky: linear-gradient(to top, rgba(190, 204, 168, 0.82) 38%, rgba(120, 158, 146, 0.74) 66%, rgba(40, 76, 80, 0.68) 100%);
+}
+:root[data-skin="space"],
+.skin-shot[data-skin="space"] {
+  --skin-radius: 14px; --skin-line: rgba(196, 182, 244, 0.2); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-space.svg'); --skin-art-h: 100%;
+  --skin-sky: linear-gradient(to top, rgba(24, 32, 92, 0.86), rgba(48, 26, 86, 0.82) 52%, rgba(12, 10, 34, 0.86) 100%);
+}
+
+/* 설정의 테마 카드 */
+.skin-cards { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.skin-card { position: relative; display: grid; align-content: start; gap: 1px; padding: 6px 6px 8px; border: 1px solid var(--hairline); border-radius: 12px; cursor: pointer; }
+@media (hover: hover) { .skin-card:hover { background: var(--surface-2); } }
+.skin-card:has(input:checked), .skin-card[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.skin-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skin-card input { position: absolute; opacity: 0; pointer-events: none; }
+.skin-name { padding: 6px 4px 0; font-weight: 600; }
+.skin-note { padding: 0 4px; font-size: 12px; line-height: 1.35; color: var(--muted); }
+/* 카드의 그림: 뒤는 비쳐 보이는 것을 보여 줄 바탕화면 시늉이다. */
+.skin-shot {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 3px;
+  height: 84px;
+  padding: 7px;
+  border-radius: 8px;
+  overflow: hidden;
+  background:
+    var(--skin-art) 0 100% / auto min(100%, var(--skin-art-h) * 1.4) repeat-x,
+    var(--skin-sky),
+    linear-gradient(150deg, #7fa8b8 0%, #3f6f86 45%, #26485a 100%);
+  font-size: 8px;
+  line-height: 1.2;
+}
+.skin-shot .shot-bar { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px; border-radius: calc(var(--skin-radius) * 0.45); background: var(--skin-bar); color: var(--desk-cal-ink); font-size: 9px; }
+.skin-shot .shot-bar i { width: 14px; height: 4px; border-radius: 2px; background: var(--desk-btn); opacity: 0.8; }
+.skin-shot .shot-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 3px; min-height: 0; }
+.skin-shot .shot-cell { display: grid; align-content: start; gap: 2px; padding: 2px 3px; border-radius: calc(var(--skin-radius) * 0.45); background: var(--desk-cell-bg); box-shadow: inset 0 0 0 1px var(--skin-line); color: var(--desk-cal-ink); }
+.skin-shot .shot-cell.rest { background: var(--desk-rest-bg); color: var(--desk-holiday-ink); }
+.skin-shot .shot-cell.today { box-shadow: inset 0 0 0 1.5px var(--desk-today); }
+.skin-shot .shot-cell i { height: 2px; border-radius: 1px; background: var(--desk-memo-ink); opacity: 0.75; }
+.skin-shot .shot-cell i + i { width: 60%; }
+
+/* 알림 시트: 편집 화면 위에 같은 가운데 상자로 뜬다 */
+.sheet.event-sheet { top: 50%; bottom: auto; height: auto; max-height: min(640px, calc(100vh - 48px)); }
+.scrim.event-scrim { animation: none; }
+.ev-chip { cursor: pointer; }
+
+/* ---- 폰과 웹 화면(2026-12-28 사용자: "모바일 에도 오늘만든 테마들 적용 해보고 싶어"). 색 이름만 테마의 것으로 바꿔 끼우고 배치는 그대로 둔다. ---- */
+/* --skin-base: 반투명한 하늘 뒤의 바탕(PC 앱에서는 바탕화면이 비치는 자리), --skin-sat: 토요일, --skin-day: 고른 배경색을 칸 색에 섞는 정도, --skin-x: 그림에서 보일 가로 자리 */
+:root:not(.desk)[data-skin] { --skin-base: #10131f; --skin-sat: #c4daff; --skin-day: 38%; --skin-x: 0%; }
+:root:not(.desk):is([data-skin="paper"], [data-skin="sea"]) { --skin-base: #ffffff; --skin-sat: #1d3f8c; --skin-day: 40%; }
+:root:not(.desk)[data-skin="city"] { --skin-x: 14%; }
+:root:not(.desk)[data-skin="city3d"] { --skin-x: 30%; }
+:root:not(.desk)[data-skin="sea"] { --skin-x: 44%; }
+:root:not(.desk)[data-skin="forest"] { --skin-x: 56%; }
+:root:not(.desk)[data-skin="space"] { --skin-x: 82%; }
+:root:not(.desk)[data-skin] body { background: var(--skin-base); }
+:root:not(.desk)[data-skin] .calendar {
+  --ink: var(--desk-memo-ink);
+  --muted: var(--desk-lunar-ink);
+  --sun: var(--desk-holiday-ink);
+  --sat: var(--skin-sat);
+  --term: var(--desk-term-ink);
+  --surface: var(--skin-solid);
+  --surface-2: color-mix(in srgb, var(--desk-btn) 18%, transparent);
+  --hairline: var(--skin-line);
+  padding-left: 3px;
+  padding-right: 3px;
+  background: none;
+}
+/* 그림은 따로 한 겹에 그려 둔다. 달을 넘길 때 달력 머리의 글자가 바뀌어도 그림을 다시 그리지 않는다. */
+:root:not(.desk)[data-skin] .calendar::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * env(safe-area-inset-left, 0px));
+  right: calc(-1 * env(safe-area-inset-right, 0px));
+  pointer-events: none;
+  background: var(--skin-art, none) var(--skin-x) 100% / auto var(--skin-art-h, 50%) repeat-x, var(--skin-sky, none);
+  will-change: transform;
+}
+:root:not(.desk)[data-skin] .calendar .app-head {
+  margin-bottom: 3px;
+  padding-top: 7px;
+  padding-bottom: 8px;
+  border-radius: var(--skin-radius);
+  background: var(--skin-bar);
+  box-shadow: inset 0 0 0 1px var(--skin-line);
+}
+:root:not(.desk)[data-skin] .calendar .dow { margin-bottom: 3px; padding: 3px 0; border-bottom: 0; border-radius: calc(var(--skin-radius) * 0.7); background: var(--skin-bar); }
+:root:not(.desk)[data-skin] .calendar .grid { gap: calc(var(--cell-gap, 1px) + 2px); border-bottom: 0; background: none; }
+:root:not(.desk)[data-skin] .calendar .cell { border-radius: calc(var(--skin-radius) * 0.7); background: var(--desk-cell-bg); }
+:root:not(.desk)[data-skin] .calendar .cell:is(.sun, .sat, .holiday) { background: var(--desk-rest-bg); }
+:root:not(.desk)[data-skin] .calendar .cell:not(.today) { box-shadow: inset 0 0 0 1px var(--skin-line); }
+:root:not(.desk)[data-skin="city3d"] .calendar .cell:not(.today) { box-shadow: inset 0 0 0 1px var(--skin-line), inset 0 1px 0 rgba(255, 238, 220, 0.4), inset 0 -2px 0 rgba(8, 5, 24, 0.42); }
+:root:not(.desk)[data-skin] .calendar .cell.today { --accent: var(--desk-today); }
+:root:not(.desk)[data-skin] .calendar .cell[data-color] { background: color-mix(in srgb, var(--day-color) var(--skin-day), var(--skin-solid)); }
+:root:not(.desk)[data-skin] .calendar .wk { border-radius: calc(var(--skin-radius) * 0.7); background: var(--skin-bar); }
+/* 웹앱 설정의 카드: 폭이 좁아 설명은 빼고 이름만 둔다. 기본값 카드는 지금 화면의 색으로 그린다. */
+.prefs .skin-card { font: inherit; font-size: 13px; color: inherit; text-align: center; background: none; -webkit-tap-highlight-color: transparent; }
+.prefs .skin-note { display: none; }
+.prefs .skin-shot { text-align: left; }
+.prefs .skin-shot[data-skin="default"] {
+  --desk-cell-bg: var(--surface); --desk-rest-bg: var(--surface); --desk-cal-ink: var(--ink); --desk-memo-ink: var(--ink);
+  --desk-holiday-ink: var(--sun); --desk-today: var(--accent); --desk-btn: var(--accent);
+  background: var(--hairline);
+}
+.pref-row[inert] { opacity: 0.4; }
+.pref-hint { margin: 0 0 6px; font-size: 13px; line-height: 1.45; color: var(--muted); }

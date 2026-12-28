@@ -1,17 +1,18 @@
 /**
- * PC 앱의 테마(설정 → 테마). DesktopCal 3.35의 테마 고르기를 따른 것이고 테마의 모습은 새로 만들었다.
+ * PC 앱과 웹앱의 테마(설정의 테마). DesktopCal 3.35의 테마 고르기를 따른 것이고 테마의 모습은 새로 만들었다.
  * 고르면 모양 설정의 색을 바꿔 쓰고, 테마를 쓰기 전의 색은 skinBackup에 두었다가 기본값을 고르면 되돌린다.
- * 모서리, 선, 머리의 바탕, 뒤에 까는 그림은 desktop.css의 [data-skin]에 있다. 테마를 더하려면 두 곳과 SKIN_IDS에 더한다.
+ * 모서리, 선, 하늘, 뒤에 까는 그림은 skins.css의 [data-skin]에 있다. 테마를 더하려면 두 곳과 SKIN_IDS에 더한다(밝은 테마는 index.html에도).
+ * 웹앱은 색을 저장하지 않고 고른 테마의 ID만 저장한다(prefs.ts의 skin).
  */
 import { DEFAULT_APPEARANCE, type Appearance, type SkinColors, type SkinId } from './appearance';
 
-export type Skin = { id: SkinId; label: string; note: string; colors: SkinColors | null };
+export type Skin = { id: SkinId; label: string; note: string; colors: SkinColors | null; /** 밝은 바탕에 어두운 글씨 */ light?: boolean };
 
 // 색은 바탕화면이 검거나 흴 때 모두 글자 대비가 4.5를 넘게 골랐다(skins.test.ts). 그림이 있는 테마는 칸 뒤에 하늘이 한 겹 더 있어 칸을 더 비치게 했다.
 export const SKINS: readonly Skin[] = [
   { id: 'default', label: '기본값', note: '내가 고른 색', colors: null },
   {
-    id: 'paper', label: '한지', note: '밝은 종이에 먹 글씨',
+    id: 'paper', label: '한지', note: '밝은 종이에 먹 글씨', light: true,
     colors: {
       calendarInk: '2B2A27', memoInk: '1F1E1C', calendarBg: 'FAF7F0', restBg: 'F8E9E0', todayBorder: 'A8431A', titleButton: '4A463E',
       holidayInk: '8E1C15', lunarInk: '4E4A40', termInk: '155427', transparency: 15, shadow: false,
@@ -39,7 +40,7 @@ export const SKINS: readonly Skin[] = [
     },
   },
   {
-    id: 'sea', label: '바다', note: '한낮의 파도와 돛단배',
+    id: 'sea', label: '바다', note: '한낮의 파도와 돛단배', light: true,
     colors: {
       calendarInk: '10293A', memoInk: '0C2130', calendarBg: 'F3FAFC', restBg: 'FDEFEA', todayBorder: 'BE3517', titleButton: '0A4E69',
       holidayInk: '951024', lunarInk: '274A5D', termInk: '0A4D2C', transparency: 28, shadow: false,

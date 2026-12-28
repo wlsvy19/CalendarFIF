@@ -4,6 +4,7 @@ import type { Layout } from '../../core/layout';
 import type { CalfifDesktop, Hotkey, SettingsPage } from '../../desktop/api';
 import { appearanceVars, type Appearance, type Bullet } from '../appearance';
 import { applySkin, SKINS } from '../skins';
+import { skinShot } from '../ui/skinShot';
 import { accountSection, type AccountProps, type AccountSection } from '../ui/settings';
 import { makeDraggable, sessionMemory } from './dragSheet';
 import { playDoneTone } from './tone';
@@ -123,17 +124,6 @@ function rangeInput(label: string, min: number, max: number, step: number, value
     onInput(v);
   });
   return input;
-}
-
-/** 테마 카드의 작은 달력 그림. 색은 카드에 건 --desk-* 변수가, 모서리와 선은 data-skin이 정한다(desktop.css의 .skin-shot). */
-function skinShot(id: string): HTMLElement {
-  const shot = el('span', 'skin-shot');
-  shot.dataset.skin = id;
-  shot.setAttribute('aria-hidden', 'true');
-  shot.innerHTML = `<span class="shot-bar"><b>12월</b><i></i></span><span class="shot-grid">${
-    [7, 8, 9, 10, 11, 12].map((d) => `<span class="shot-cell${d === 9 ? ' today' : ''}${d === 12 ? ' rest' : ''}"><b>${d}</b>${d === 8 || d === 9 ? '<i></i><i></i>' : ''}</span>`).join('')
-  }</span>`;
-  return shot;
 }
 
 export function mountDesktopSettings(

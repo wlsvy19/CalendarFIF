@@ -10,9 +10,15 @@
     <title>달력 메모</title>
     <script>
       // 설정에서 고른 밝기를 첫 화면이 그려지기 전에 건다(앱 스크립트가 오기 전에 반대 밝기로 깜빡이지 않게).
-      // 나머지 설정은 src/web/prefs.ts가 건다. 키와 값은 그 파일의 PREFS_KEY, ThemeMode와 같아야 한다.
+      // 나머지 설정은 src/web/prefs.ts가 건다. 키와 값은 그 파일의 PREFS_KEY, ThemeMode와 같아야 하고,
+      // 테마를 골랐으면 테마의 밝기를 건다(밝은 테마는 skins.ts의 light와 같아야 한다).
       try {
-        var theme = JSON.parse(localStorage.getItem('calfif.prefs') || '{}').theme;
+        var prefs = JSON.parse(localStorage.getItem('calfif.prefs') || '{}');
+        var theme = prefs.theme;
+        if (/^(paper|night|city|city3d|sea|forest|space)$/.test(prefs.skin)) {
+          theme = /^(paper|sea)$/.test(prefs.skin) ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-skin', prefs.skin);
+        }
         if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-theme', theme);
       } catch (e) {}
     </script>

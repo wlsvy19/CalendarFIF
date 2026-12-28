@@ -109,7 +109,7 @@ describe('설정', () => {
   it('고른 값은 저장하고 다시 읽어도 같다. 모르는 칸은 버린다', () => {
     const picked: Prefs = {
       version: 1, theme: 'dark', accent: 'sky', lunar: false, solarTerms: false, holidays: false, weekNumbers: true, weekStart: 6, memoSize: 'large', showDone: false, doneToBottom: true,
-      bullet: 'none', bulletPicked: true, cellGap: 'wide', lineSpacing: 'loose', showAlarmTime: false, doneTone: 'short', alarmTone: 'none',
+      bullet: 'none', bulletPicked: true, cellGap: 'wide', lineSpacing: 'loose', showAlarmTime: false, doneTone: 'short', alarmTone: 'none', skin: 'forest',
     };
     const store = new MemoryStorage();
     savePrefs(store, picked);
