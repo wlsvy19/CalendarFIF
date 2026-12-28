@@ -121,15 +121,11 @@ export function prefsSection(props: { prefs: Prefs; onChange(next: Prefs): void 
 
   const themeRow = row('밝기', segmented('prefTheme', [{ value: 'auto', label: '자동' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' }], prefs.theme, (v) => set('theme', v)), 'prefTheme');
   const accentRow = row('색상', accents, 'prefAccent', 'pref-row stack'); // 색상 여덟 개는 이름 아래 한 줄에 놓는다
-  const hint = document.createElement('p');
-  hint.className = 'pref-hint';
-  hint.textContent = '테마를 쓰는 동안 밝기와 색상은 테마를 따릅니다. 기본값을 고르면 아래에서 고른 것으로 돌아옵니다.';
   // 테마를 쓰는 동안 밝기와 색상은 듣지 않으므로 잠근다. 고른 값은 그대로 남는다.
   const lockLook = (): void => {
     const on = prefs.skin !== 'default';
     themeRow.inert = on;
     accentRow.inert = on;
-    hint.hidden = !on;
   };
   const skins = segmented<SkinId>('prefSkin', SKINS.map((s) => ({ value: s.id, label: s.label })), prefs.skin, (v) => {
     set('skin', v);
@@ -152,7 +148,7 @@ export function prefsSection(props: { prefs: Prefs; onChange(next: Prefs): void 
   lockLook();
 
   el.append(
-    field('화면', [skinRow, hint, themeRow, accentRow]),
+    field('화면', [skinRow, themeRow, accentRow]),
     field('달력', [
       row('음력', toggle(prefs.lunar, (on) => set('lunar', on))),
       row('절기와 복날', toggle(prefs.solarTerms, (on) => set('solarTerms', on))),

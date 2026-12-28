@@ -16,7 +16,7 @@ describe('테마 고르기', () => {
   it('모든 테마가 카테고리 하나에 한 번씩, 같은 차례로 들어 있고 이름이 겹치지 않는다', () => {
     expect(SKINS.map((s) => s.id)).toEqual([...SKIN_IDS]);
     expect(SKIN_CATS.flatMap((c) => c.ids)).toEqual([...SKIN_IDS]);
-    expect(SKIN_CATS.map((c) => c.label)).toEqual(['기본', '도시', '바다', '숲과 산', '대자연', '하늘과 우주', '계절']);
+    expect(SKIN_CATS.map((c) => c.label)).toEqual(['기본', '도시', '바다', '숲과 산', '지평선', '하늘과 우주', '계절']);
     expect(new Set(SKINS.map((s) => s.label)).size).toBe(SKINS.length);
   });
   it('테마는 색과 투명도와 그림자만 바꾸고 글자 크기와 배치는 그대로 둔다', () => {
@@ -103,7 +103,7 @@ function scene(id: string): { sky: number[][]; art: { color: number[]; dot: bool
 
 it('사진 테마의 파일은 밝기를 잰 그 파일이고, PC용과 폰용과 카드용이 모두 CSS에 걸려 있다', () => {
   expect(Object.keys(photos).sort()).toEqual(SKINS.filter((s) => css.includes(`skin-${s.id}-wide.webp`)).map((s) => s.id).sort());
-  expect(Object.keys(photos)).toHaveLength(22);
+  expect(Object.keys(photos)).toHaveLength(29);
   for (const [id, photo] of Object.entries(photos)) {
     expect(Object.keys(photo.files).sort()).toEqual(['card', 'tall', 'wide'].map((n) => `skin-${id}-${n}.webp`));
     for (const [file, hash] of Object.entries(photo.files)) {

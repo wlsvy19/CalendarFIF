@@ -284,5 +284,96 @@
       "#a18c72"
     ],
     "pixel": "#a5a5a5"
+  },
+  "dunes": {
+    "files": {
+      "skin-dunes-wide.webp": "21eac678bb",
+      "skin-dunes-tall.webp": "24fea571bc",
+      "skin-dunes-card.webp": "a681c456ac"
+    },
+    "blocks": [
+      "#a4a4a4",
+      "#a4a4a4",
+      "#a4a383"
+    ],
+    "pixel": "#a4a4a4"
+  },
+  "field": {
+    "files": {
+      "skin-field-wide.webp": "854f1c2aac",
+      "skin-field-tall.webp": "ce5c6258dd",
+      "skin-field-card.webp": "8852626233"
+    },
+    "blocks": [
+      "#a5a5a5",
+      "#a5a4a3",
+      "#a59a94"
+    ],
+    "pixel": "#a5a5a5"
+  },
+  "mirror": {
+    "files": {
+      "skin-mirror-wide.webp": "6c4b0ee746",
+      "skin-mirror-tall.webp": "a89f89897a",
+      "skin-mirror-card.webp": "65caba08ad"
+    },
+    "blocks": [
+      "#9f9da0",
+      "#97949f",
+      "#837f96"
+    ],
+    "pixel": "#a3a5a4"
+  },
+  "ridge": {
+    "files": {
+      "skin-ridge-wide.webp": "b3392e654e",
+      "skin-ridge-tall.webp": "9f93057359",
+      "skin-ridge-card.webp": "fc38700dfc"
+    },
+    "blocks": [
+      "#a59b97",
+      "#a59b96",
+      "#a69a95"
+    ],
+    "pixel": "#a59ea1"
+  },
+  "road": {
+    "files": {
+      "skin-road-wide.webp": "04d9353289",
+      "skin-road-tall.webp": "a6835f9d5e",
+      "skin-road-card.webp": "56bd965879"
+    },
+    "blocks": [
+      "#a5a197",
+      "#a5a098",
+      "#a59f94"
+    ],
+    "pixel": "#a5a398"
+  },
+  "salt": {
+    "files": {
+      "skin-salt-wide.webp": "d860eae109",
+      "skin-salt-tall.webp": "5447aeb4bc",
+      "skin-salt-card.webp": "3851ed3511"
+    },
+    "blocks": [
+      "#a5a4af",
+      "#a3a4af",
+      "#9ea3b1"
+    ],
+    "pixel": "#a6a6af"
+  },
+  "steppe": {
+    "files": {
+      "skin-steppe-wide.webp": "d5fee99d38",
+      "skin-steppe-tall.webp": "affb7b2670",
+      "skin-steppe-card.webp": "f2d67aff49"
+    },
+    "blocks": [
+      "#a5a272",
+      "#9aa255",
+      "#949b47"
+    ],
+    "pixel": "#afafab"
   }
 }

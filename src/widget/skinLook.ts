@@ -37,6 +37,13 @@ export const SHAPES: Readonly<Record<Exclude<SkinId, 'default'>, Shape>> = {
   canyon: { radius: 4, line: ['#FFD9A0', 0.24] },
   fjord: { radius: 8, line: ['#A0D6F0', 0.24] },
   falls: { radius: 10, line: ['#98EADC', 0.24] },
+  dunes: { radius: 8, line: ['#FFCE96', 0.24] },
+  salt: { radius: 6, line: ['#C8CEFF', 0.24] },
+  mirror: { radius: 12, line: ['#AAC8FF', 0.24] },
+  steppe: { radius: 10, line: ['#CDEE96', 0.24] },
+  ridge: { radius: 9, line: ['#BEC8FF', 0.24] },
+  road: { radius: 4, line: ['#FFD9A8', 0.24] },
+  field: { radius: 8, line: ['#A9E2EE', 0.24] },
 };
 /** 어두운 테마와 밝은 테마의 바탕, 토요일 색, 고른 배경색을 칸 색에 섞는 정도(skins.css의 --skin-base, --skin-sat, --skin-day). */
 export const TONES = {

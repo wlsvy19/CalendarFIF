@@ -155,6 +155,48 @@
   --skin-art: url('./assets/skin-falls-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
   --skin-sky: linear-gradient(to top, rgba(8, 84, 80, 0.92), rgba(60, 104, 104, 0.92) 50%, rgba(94, 104, 106, 0.92) 100%);
 }
+:root[data-skin="dunes"],
+.skin-shot[data-skin="dunes"] {
+  --skin-radius: 8px; --skin-line: rgba(255, 206, 150, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-dunes-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(60, 32, 14, 0.92), rgba(116, 68, 28, 0.92) 50%, rgba(120, 112, 104, 0.92) 100%);
+}
+:root[data-skin="salt"],
+.skin-shot[data-skin="salt"] {
+  --skin-radius: 6px; --skin-line: rgba(200, 206, 255, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-salt-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(74, 76, 124, 0.92), rgba(92, 92, 140, 0.92) 50%, rgba(70, 100, 130, 0.92) 100%);
+}
+:root[data-skin="mirror"],
+.skin-shot[data-skin="mirror"] {
+  --skin-radius: 12px; --skin-line: rgba(170, 200, 255, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-mirror-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(48, 52, 120, 0.92), rgba(60, 76, 130, 0.92) 50%, rgba(10, 20, 90, 0.92) 100%);
+}
+:root[data-skin="steppe"],
+.skin-shot[data-skin="steppe"] {
+  --skin-radius: 10px; --skin-line: rgba(205, 238, 150, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-steppe-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(28, 52, 12, 0.92), rgba(62, 96, 30, 0.92) 50%, rgba(84, 104, 76, 0.92) 100%);
+}
+:root[data-skin="ridge"],
+.skin-shot[data-skin="ridge"] {
+  --skin-radius: 9px; --skin-line: rgba(190, 200, 255, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-ridge-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(24, 30, 60, 0.92), rgba(78, 84, 116, 0.92) 50%, rgba(126, 114, 112, 0.92) 100%);
+}
+:root[data-skin="road"],
+.skin-shot[data-skin="road"] {
+  --skin-radius: 4px; --skin-line: rgba(255, 217, 168, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-road-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(44, 38, 48, 0.92), rgba(52, 54, 44, 0.92) 50%, rgba(124, 110, 92, 0.92) 100%);
+}
+:root[data-skin="field"],
+.skin-shot[data-skin="field"] {
+  --skin-radius: 8px; --skin-line: rgba(169, 226, 238, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-field-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(26, 30, 20, 0.92), rgba(112, 84, 76, 0.92) 50%, rgba(28, 80, 98, 0.92) 100%);
+}
 /* 사진 테마는 하늘 위에 사진 한 장을 꽉 채운다(--skin-pos, --skin-size, --skin-rep). 하늘은 사진이 오기 전에만 보인다. 카드는 작은 사진을 쓴다. */
 .skin-shot[data-skin="skyline"] { --skin-art: url('./assets/skin-skyline-card.webp'); }
 .skin-shot[data-skin="cyber"] { --skin-art: url('./assets/skin-cyber-card.webp'); }
@@ -178,6 +220,13 @@
 .skin-shot[data-skin="canyon"] { --skin-art: url('./assets/skin-canyon-card.webp'); }
 .skin-shot[data-skin="fjord"] { --skin-art: url('./assets/skin-fjord-card.webp'); }
 .skin-shot[data-skin="falls"] { --skin-art: url('./assets/skin-falls-card.webp'); }
+.skin-shot[data-skin="dunes"] { --skin-art: url('./assets/skin-dunes-card.webp'); }
+.skin-shot[data-skin="salt"] { --skin-art: url('./assets/skin-salt-card.webp'); }
+.skin-shot[data-skin="mirror"] { --skin-art: url('./assets/skin-mirror-card.webp'); }
+.skin-shot[data-skin="steppe"] { --skin-art: url('./assets/skin-steppe-card.webp'); }
+.skin-shot[data-skin="ridge"] { --skin-art: url('./assets/skin-ridge-card.webp'); }
+.skin-shot[data-skin="road"] { --skin-art: url('./assets/skin-road-card.webp'); }
+.skin-shot[data-skin="field"] { --skin-art: url('./assets/skin-field-card.webp'); }
 :root[data-skin="sea"],
 .skin-shot[data-skin="sea"] {
   --skin-radius: 12px; --skin-line: rgba(16, 74, 98, 0.18); --skin-bar: var(--desk-cell-bg);
@@ -211,7 +260,6 @@
 .skin-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .skin-card input { position: absolute; opacity: 0; pointer-events: none; }
 .skin-name { padding: 6px 4px 0; font-weight: 600; }
-.skin-note { padding: 0 4px; font-size: 12px; line-height: 1.35; color: var(--muted); }
 /* 카드의 그림: 뒤는 비쳐 보이는 것을 보여 줄 바탕화면 시늉이다. */
 .skin-shot {
   display: grid;
@@ -272,6 +320,13 @@
   :root:not(.desk)[data-skin="canyon"] { --skin-art: url('./assets/skin-canyon-tall.webp'); }
   :root:not(.desk)[data-skin="fjord"] { --skin-art: url('./assets/skin-fjord-tall.webp'); }
   :root:not(.desk)[data-skin="falls"] { --skin-art: url('./assets/skin-falls-tall.webp'); }
+  :root:not(.desk)[data-skin="dunes"] { --skin-art: url('./assets/skin-dunes-tall.webp'); }
+  :root:not(.desk)[data-skin="salt"] { --skin-art: url('./assets/skin-salt-tall.webp'); }
+  :root:not(.desk)[data-skin="mirror"] { --skin-art: url('./assets/skin-mirror-tall.webp'); }
+  :root:not(.desk)[data-skin="steppe"] { --skin-art: url('./assets/skin-steppe-tall.webp'); }
+  :root:not(.desk)[data-skin="ridge"] { --skin-art: url('./assets/skin-ridge-tall.webp'); }
+  :root:not(.desk)[data-skin="road"] { --skin-art: url('./assets/skin-road-tall.webp'); }
+  :root:not(.desk)[data-skin="field"] { --skin-art: url('./assets/skin-field-tall.webp'); }
 }
 :root:not(.desk)[data-skin="sea"] { --skin-x: 44%; }
 :root:not(.desk)[data-skin="forest"] { --skin-x: 56%; }
@@ -321,10 +376,8 @@
 :root:not(.desk)[data-skin] .calendar .cell.today { --accent: var(--desk-today); }
 :root:not(.desk)[data-skin] .calendar .cell[data-color] { background: color-mix(in srgb, var(--day-color) var(--skin-day), var(--skin-solid)); }
 :root:not(.desk)[data-skin] .calendar .wk { border-radius: calc(var(--skin-radius) * 0.7); background: var(--skin-bar); }
-/* 웹앱 설정의 카드: 폭이 좁아 설명은 빼고 이름만 둔다. 기본값 카드는 지금 화면의 색으로 그린다. */
+/* 웹앱 설정의 카드. 기본값 카드는 지금 화면의 색으로 그린다. */
 .prefs .skin-card { font: inherit; font-size: 13px; color: inherit; text-align: center; background: none; -webkit-tap-highlight-color: transparent; }
-.prefs .skin-note { display: none; }
-/* 폰에서는 카테고리 여섯이 한 줄에 들어가게 폭을 나눠 갖는다. */
 /* 카테고리가 일곱이라 폰에서는 한 줄에 넷씩 두 줄로 놓는다. */
 .prefs .skin-cats { flex: none; display: grid; grid-template-columns: repeat(4, auto); gap: 4px; }
 .prefs .skin-cat { padding: 8px 4px; white-space: nowrap; }
@@ -335,4 +388,3 @@
   background: var(--hairline);
 }
 .pref-row[inert] { opacity: 0.4; }
-.pref-hint { margin: 0 0 6px; font-size: 13px; line-height: 1.45; color: var(--muted); }

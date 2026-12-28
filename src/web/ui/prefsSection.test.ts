@@ -81,13 +81,13 @@ it('테마마다 카드가 있고, 누르면 바로 바꾼다. 테마를 쓰는 
   expect(cards.map((b) => b.querySelector('.skin-name')!.textContent)).toEqual(SKINS.map((s) => s.label));
   expect(cards.map((b) => b.querySelector<HTMLElement>('.skin-shot')!.dataset.skin)).toEqual(SKINS.map((s) => s.id));
   const locked = (): boolean[] => ['prefTheme', 'prefAccent'].map((id) => m.group(id).closest<HTMLElement>('.pref-row')!.inert);
-  const hint = m.el.querySelector<HTMLElement>('.pref-hint')!;
-  expect([m.checked('prefSkin'), locked(), hint.hidden]).toEqual(['default', [false, false], true]);
+  expect(m.el.querySelector('.pref-hint')).toBeNull(); // 테마 아래에 설명을 두지 않는다
+  expect([m.checked('prefSkin'), locked()]).toEqual(['default', [false, false]]);
   cards[4].click();
   expect(m.last()).toEqual({ ...DEFAULT_PREFS, theme: 'light', accent: 'pink', skin: 'city3d' });
-  expect([m.checked('prefSkin'), locked(), hint.hidden]).toEqual(['city3d', [true, true], false]);
+  expect([m.checked('prefSkin'), locked()]).toEqual(['city3d', [true, true]]);
   cards[0].click();
-  expect([m.last(), locked(), hint.hidden]).toEqual([{ ...DEFAULT_PREFS, theme: 'light', accent: 'pink' }, [false, false], true]);
+  expect([m.last(), locked()]).toEqual([{ ...DEFAULT_PREFS, theme: 'light', accent: 'pink' }, [false, false]]);
 });
 
 it('지금 쓰는 테마가 든 카테고리가 열려 있고, 다른 카테고리를 누르면 그 카드만 보인다. 화살표 키는 보이는 카드 안에서 돈다', () => {

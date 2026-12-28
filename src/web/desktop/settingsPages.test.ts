@@ -256,6 +256,9 @@ it('테마 쪽: 테마마다 카드가 미리보기와 함께 있고, 누르면 
   tab(root, '테마').click();
   expect([...root.querySelectorAll('.skin-name')].map((n) => n.textContent)).toEqual(SKINS.map((s) => s.label));
   expect([...root.querySelectorAll<HTMLElement>('.skin-shot')].map((s) => s.dataset.skin)).toEqual(SKINS.map((s) => s.id));
+  // 카드에는 이름만 있고 테마 줄에는 설명이 없다(2026-12-28 사용자: "테마 아래 설명 한두줄있는거는 그냥 지워").
+  expect([...root.querySelectorAll('.skin-card')].map((c) => c.textContent!.replace(c.querySelector('.skin-shot')!.textContent!, ''))).toEqual(SKINS.map((s) => s.label));
+  expect(root.querySelector<HTMLElement>('.skin-row .srow-help')!.hidden).toBe(true);
   expect(picked(root)).toEqual(['default']);
   expect(root.querySelector('.scrim')!.classList.contains('clear')).toBe(true);
   card(root, '한지').querySelector('input')!.click();

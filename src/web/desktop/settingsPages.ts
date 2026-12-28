@@ -234,7 +234,6 @@ export function mountDesktopSettings(
   // 테마 쪽: 카드를 누르면 바로 바뀐다. 카드의 그림은 고르면 될 모습이고, 기본값 카드에는 테마를 쓰기 전의 내 색이 보인다.
   const skinRow = add('theme', makeRow('테마'));
   skinRow.root.classList.add('skin-row');
-  skinRow.help('테마를 고른 뒤에도 글꼴 및 색상에서 색을 고칠 수 있습니다. 기본값을 고르면 전에 쓰던 색으로 돌아갑니다.');
   const cards = el('div', 'skin-cards');
   cards.setAttribute('role', 'radiogroup');
   cards.setAttribute('aria-label', '테마');
@@ -252,7 +251,7 @@ export function mountDesktopSettings(
       for (const paint of repaint) paint();
     });
     const shot = skinShot(skin.id);
-    card.append(input, shot, el('span', 'skin-name', skin.label), el('span', 'skin-note', skin.note));
+    card.append(input, shot, el('span', 'skin-name', skin.label));
     cards.append(card);
     repaint.push(() => {
       input.checked = cur.skin === skin.id;
