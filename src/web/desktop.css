@@ -385,10 +385,12 @@
   background: rgba(106, 166, 255, 0.14);
   user-select: none;
 }
-/* 아래에 둔다. 위에 두면 달력 머리(년도, 월, 동기화 표시)를 가렸다(2026-11-26 사용자). */
+/* 막대는 창 위에 둔다(2026-12-28 사용자). 달력 머리(년도, 월, 동기화 표시)를 가리면 안 되므로(2026-11-26 사용자)
+   조정하는 동안 달력을 막대 높이만큼 내린다. 높이가 늘 같게 안내 글은 한 줄로 두고, 좁은 창에서는 끝을 줄인다. */
+:root.desk:has(.adjust) .calendar { padding-top: 58px; }
 :root.desk .adjust-bar {
   position: absolute;
-  bottom: 12px;
+  top: 10px;
   left: 16px;
   right: 16px;
   z-index: 2;
@@ -402,8 +404,9 @@
   font-size: 13px;
   box-shadow: 0 4px 16px var(--shadow);
 }
-:root.desk .adjust-hint { flex: 1; }
+:root.desk .adjust-hint { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :root.desk .adjust-bar button {
+  flex: none;
   height: 28px;
   padding: 0 12px;
   border: 0;
