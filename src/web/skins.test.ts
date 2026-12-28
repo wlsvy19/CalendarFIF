@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { applyDeskTheme, DEFAULT_APPEARANCE, parseAppearance, type Appearance } from './appearance';
 import { applySkin, SKINS } from './skins';
@@ -8,8 +10,8 @@ const mine: Appearance = {
 };
 
 describe('테마 고르기', () => {
-  it('기본값 하나와 테마 둘이 있다', () => {
-    expect(SKINS.map((s) => [s.id, s.label])).toEqual([['default', '기본값'], ['paper', '한지'], ['night', '밤하늘']]);
+  it('기본값 하나와 테마 셋이 있다', () => {
+    expect(SKINS.map((s) => [s.id, s.label])).toEqual([['default', '기본값'], ['paper', '한지'], ['night', '밤하늘'], ['city', '도시']]);
   });
   it('테마는 색과 투명도와 그림자만 바꾸고 글자 크기와 배치는 그대로 둔다', () => {
     const a = applySkin(mine, 'paper');
@@ -20,7 +22,7 @@ describe('테마 고르기', () => {
   });
   it('기본값으로 돌아가면 테마를 쓰기 전의 색이 그대로 돌아온다. 테마를 바꿔 가며 써도 같다', () => {
     expect(applySkin(applySkin(mine, 'paper'), 'default')).toEqual(mine);
-    expect(applySkin(applySkin(applySkin(mine, 'paper'), 'night'), 'default')).toEqual(mine);
+    expect(applySkin(applySkin(applySkin(applySkin(mine, 'paper'), 'night'), 'city'), 'default')).toEqual(mine);
   });
   it('테마를 쓰는 동안 바꾼 글자 크기와 배치는 기본값으로 가도 남고, 고친 색은 버린다', () => {
     const tweaked: Appearance = { ...applySkin(mine, 'night'), todayBorder: '00FF00', cellGap: 2, memoFont: { color: '111111', size: 12 } };
@@ -38,6 +40,9 @@ describe('저장 값', () => {
     const read = parseAppearance(JSON.parse(JSON.stringify(a)));
     expect(read).toEqual(a);
     expect(applySkin(read, 'default')).toEqual(mine);
+  });
+  it.each(SKINS.map((s) => s.id))('%s: 고른 테마가 다시 켜도 남는다', (id) => {
+    expect(parseAppearance(JSON.parse(JSON.stringify(applySkin(mine, id)))).skin).toBe(id);
   });
   it('테마가 없던 때의 설정은 기본값이고 색이 그대로다', () => {
     const { skin: _skin, skinBackup: _backup, ...old } = mine;
@@ -69,16 +74,26 @@ const contrast = (a: number[], b: number[]): number => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-it.each(['paper', 'night'] as const)('%s: 어떤 바탕화면 위에서도 글자가 읽힌다', (id) => {
+// 도시는 칸과 바탕화면 사이에 반투명한 하늘을 한 겹 깐다(desktop.css의 --city-sky). 그 색마다 본다.
+const citySky = (): number[][] => {
+  const css = readFileSync(join(import.meta.dirname, 'desktop.css'), 'utf8').match(/--city-sky:([^;]+);/)?.[1] ?? '';
+  return [...css.matchAll(/rgba\(([^)]+)\)/g)].map((m) => m[1].split(',').map(Number));
+};
+it('도시의 하늘은 색이 셋 이상이다', () => {
+  expect(citySky().length).toBeGreaterThanOrEqual(3);
+});
+
+it.each(['paper', 'night', 'city'] as const)('%s: 어떤 바탕화면 위에서도 글자가 읽힌다', (id) => {
   const a = applySkin(DEFAULT_APPEARANCE, id);
   const alpha = (100 - a.transparency) / 100;
-  for (const wall of [0, 255]) {
+  const behind = [0, 255].flatMap((wall) => (id === 'city' ? citySky().map(([r, g, b, o]) => [r, g, b].map((v) => v * o + wall * (1 - o))) : [[wall, wall, wall]]));
+  for (const wall of behind) {
     for (const bg of [a.calendarBg, a.restBg]) {
-      const cell = channels(bg).map((v) => v * alpha + wall * (1 - alpha));
+      const cell = channels(bg).map((v, i) => v * alpha + wall[i] * (1 - alpha));
       for (const [name, ink] of Object.entries({ date: a.calendarFont.color, memo: a.memoFont.color, holiday: a.holidayInk, lunar: a.lunarInk, term: a.termInk, button: a.titleButton })) {
-        expect(contrast(channels(ink), cell), `${name} ${ink} / ${bg} / 바탕화면 ${wall}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(channels(ink), cell), `${name} ${ink} / ${bg} / 뒤 ${wall.map(Math.round)}`).toBeGreaterThanOrEqual(4.5);
       }
-      expect(contrast(channels(a.todayBorder), cell), `오늘 테두리 / ${bg} / 바탕화면 ${wall}`).toBeGreaterThanOrEqual(3);
+      expect(contrast(channels(a.todayBorder), cell), `오늘 테두리 / ${bg} / 뒤 ${wall.map(Math.round)}`).toBeGreaterThanOrEqual(3);
     }
   }
 });
