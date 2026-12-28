@@ -254,8 +254,8 @@ const picked = (root: HTMLElement) => [...root.querySelectorAll<HTMLInputElement
 it('테마 쪽: 카드 여덟이 미리보기와 함께 있고, 누르면 바로 알리고, 기본값이면 되돌린다', () => {
   const { root, onAppearance } = mount();
   tab(root, '테마').click();
-  expect([...root.querySelectorAll('.skin-name')].map((n) => n.textContent)).toEqual(['기본값', '한지', '밤하늘', '도시 2D', '도시 3D', '바다', '숲', '우주']);
-  expect([...root.querySelectorAll<HTMLElement>('.skin-shot')].map((s) => s.dataset.skin)).toEqual(['default', 'paper', 'night', 'city', 'city3d', 'sea', 'forest', 'space']);
+  expect([...root.querySelectorAll('.skin-name')].map((n) => n.textContent)).toEqual(['기본값', '한지', '밤하늘', '도시 2D', '도시 3D', '사이버펑크', '바다', '숲', '우주']);
+  expect([...root.querySelectorAll<HTMLElement>('.skin-shot')].map((s) => s.dataset.skin)).toEqual(['default', 'paper', 'night', 'city', 'city3d', 'cyber', 'sea', 'forest', 'space']);
   expect(picked(root)).toEqual(['default']);
   expect(root.querySelector('.scrim')!.classList.contains('clear')).toBe(true);
   card(root, '한지').querySelector('input')!.click();

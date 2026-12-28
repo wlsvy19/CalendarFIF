@@ -3,11 +3,11 @@ import { parseOfficialHolidays, setOfficialHolidays, type OfficialYear } from '.
 import type { DayValue } from '../core/types';
 import { parseEventMap, type EventMap } from '../core/events';
 import { clearAlarms, pendingStatus, scheduleAlarms, scheduleTest, type AlarmStatus, type TestResult } from './alarms';
-import { isApiError, readEvents, readMonthDoc, readPushDoc, refreshSession, signIn, type Config, type Session } from './api';
+import { isApiError, readEvents, readLook, readMonthDoc, readPushDoc, refreshSession, signIn, type Config, type Session } from './api';
 import { pushCoversUntil } from '../push/doc';
 import type { Host, ListWidgetLike } from './host';
 import { POLL_JS, PROBE_JS, applyPending, countPending, parsePendingMessage, parsePoll, parseProbe, pendingCount, pendingStateOf, savedBetween, settlePending, webProbeOf, type PendingDay, type PendingState, type WebProbe } from './pending';
-import { MAX_DRAWS, bridgeOf, drawsOf, leaveOf, statusText, type BridgeNote, type DrawNote, type LeaveNote } from './status';
+import { MAX_DRAWS, skinNoteOf, bridgeOf, drawsOf, leaveOf, statusText, type BridgeNote, type DrawNote, type LeaveNote } from './status';
 import { withEventLines } from './eventLines';
 import { ALIVE_MS, CREDIT_MS, SETTLE_MS, SHUT_MS, creditDraw, endsRun, pickReload, verdictOf, reloadCell, toProbe, triesOf, waitsForLeave, type ReloadHow, type ReloadTry, type ReloadWhy } from './reload';
 import { makeWidget } from './render';
@@ -15,6 +15,9 @@ import { renderTree } from './renderTree';
 import { buildScene, messageScene, otherMonthsShown, type MonthData, type Scene } from './scene';
 import { widgetSize, type Family, type Size } from './sizes';
 import type { Theme } from './theme';
+import { newerLook, parseLook, type Look } from '../web/look';
+import type { SkinId } from '../web/appearance';
+import { skinArt } from './skinArt';
 import { buildTree, messageTree, type Tree } from './tree';
 import { checkForUpdate, forgiveUnfinished, readUpdateState, runWithUpdate, updateLine, versionKey } from './update';
 
@@ -26,7 +29,7 @@ const HOLIDAY_FRESH_MS = 24 * 3_600_000; // 받은 지 이만큼 안이면 다�
 const HOLIDAY_RETRY_MS = 6 * 3_600_000; // 받지 못하면 이만큼 지나야 다시 받는다(위젯은 자주 새로 그려진다)
 
 /** 위젯에 놓을 것: 기본은 기본 부품의 나무, 위젯 매개변수에 image가 있으면 그림 장면. */
-type View = { tree: Tree } | { scene: Scene };
+type View = { tree: Tree; /** 뒤에 깔 테마의 그림(skinArt.ts) */ art?: unknown } | { scene: Scene };
 /** force: 매개변수로 고정한 밝기(없으면 기본 부품의 색이 화면 밝기를 스스로 따른다). pictureTheme: 그림을 그릴 밝기(그림을 그릴 때만 묻는다). */
 type Env = { family: Family; image: boolean; lunar: boolean; inapp: boolean; each: boolean; force: Theme | undefined; pictureTheme: () => Theme; size: Size; today: string };
 
@@ -66,9 +69,9 @@ function makeEnv(host: Host, family: Family, now: Date): Env {
   return { family, image, lunar, inapp, each: eachSave(words), force, pictureTheme, size: widgetSize(host.Device.screenSize(), family), today: localDate(now) };
 }
 
-function monthView(env: Env, month: MonthData, offline: boolean): View {
-  const input = { family: env.family, size: env.size, today: env.today, month, offline, lunar: env.lunar };
-  return env.image ? { scene: buildScene({ ...input, theme: env.pictureTheme() }) } : { tree: buildTree(input) };
+function monthView(env: Env, month: MonthData, offline: boolean, skin: SkinId, art: unknown): View {
+  const input = { family: env.family, size: env.size, today: env.today, month, offline, lunar: env.lunar, skin };
+  return env.image ? { scene: buildScene({ ...input, theme: env.pictureTheme() }) } : { tree: buildTree(input), art };
 }
 
 /**
@@ -605,6 +608,7 @@ function watchPending(host: Host, view: WebViewLike, now: () => Date, hooks: Wat
           last = got;
           const pending: PendingState = { uid: message.uid, savedAt: now().getTime(), edits: message.edits };
           updateCache(host, { pending });
+          keepLook(host, message.uid, message.look ?? null); // 방금 고른 테마가 서버에 닿기 전에 위젯이 그려져도 나오게
         }
       }
       if (poll.visible) {
@@ -857,7 +861,7 @@ async function openCalendarInApp(host: Host, cfg: Config, now: () => Date, each 
 }
 
 const toWidget = (host: Host, env: Env, view: View, appUrl: string, now: Date): ListWidgetLike =>
-  'tree' in view ? renderTree(host, view.tree, appUrl, now, env.force) : makeWidget(host, view.scene, appUrl, now);
+  'tree' in view ? renderTree(host, view.tree, appUrl, now, env.force, view.art) : makeWidget(host, view.scene, appUrl, now);
 
 // 보관해 둔 달: 네트워크가 안 될 때 마지막으로 읽은 것을 그린다.
 const cachePath = (host: Host): string => {
@@ -984,6 +988,22 @@ function withPending(host: Host, month: MonthData, times: Record<string, number>
   } catch {
     return plain;
   }
+}
+
+/** 이 계정이 고른 테마(보관 파일의 look 칸). 없거나 다른 계정의 것이면 null. */
+function cachedLook(host: Host): Look | null {
+  const cell = cacheObject(host)?.look;
+  if (typeof cell !== 'object' || cell === null) return null;
+  const uid = host.Keychain.contains(UID_KEY) ? host.Keychain.get(UID_KEY) : '';
+  return (cell as { uid?: unknown }).uid === uid ? parseLook(cell) : null;
+}
+
+/** 고른 테마를 보관한다. 보관해 둔 것보다 나중에 고른 것만 적고, 나중 것을 돌려준다. */
+function keepLook(host: Host, uid: string, look: Look | null): Look | null {
+  const had = cachedLook(host);
+  const latest = newerLook(had, look);
+  if (latest && latest !== had) updateCache(host, { look: { uid, ...latest } });
+  return latest;
 }
 
 /** 마지막으로 읽은 "푸시가 아이폰 알림을 언제까지 맡는가"(밀리초). 읽은 적이 없으면 0. */
@@ -1224,6 +1244,7 @@ async function load(host: Host, cfg: Config, env: Env, now: Date, alarmsDone = f
   const monthId = env.today.slice(0, 7);
   // 공휴일 자료는 달을 읽는 동안 함께 받고, 달을 그리기 전에 기다린다. 이 약속은 거절되지 않는다.
   const holidays = prepareHolidays(host, cfg, now);
+  let look = cachedLook(host); // 달력에서 고른 테마. 서버를 읽으면 나중에 고른 것으로 바뀐다
   const drawMonth = async (month: MonthData, offline: boolean): Promise<View> => {
     await holidays;
     // 그날의 알림과 카운트다운을 메모 앞줄로 끼워 넣는다(eventLines.ts). 알림 문서는 바로 앞에서 읽어 보관 파일에 적어 두었다(syncAlarms).
@@ -1234,7 +1255,10 @@ async function load(host: Host, cfg: Config, env: Env, now: Date, alarmsDone = f
     } catch {
       shown = month;
     }
-    return monthView(env, shown, offline);
+    const skin = look?.skin ?? 'default';
+    const art = skin === 'default' || env.image ? null : await skinArt(host, cfg.appUrl, skin, env.family);
+    updateCache(host, { skin: { at: now.getTime(), id: skin, note: art?.note ?? '' } }); // 메뉴의 상태에 보인다
+    return monthView(env, shown, offline, skin, art?.image ?? null);
   };
   // 위젯에 칸이 보이는 다른 달(큰 위젯의 앞뒤 며칠, 중간 위젯의 주가 걸친 달). 그 칸에도 메모를 흐리게 그린다.
   const nearIds = otherMonthsShown(env.family, env.today);
@@ -1249,16 +1273,19 @@ async function load(host: Host, cfg: Config, env: Env, now: Date, alarmsDone = f
     const session = await refreshSession(host, cfg, token);
     if (session.refreshToken !== token) storeLogin(host, session.refreshToken, session.uid);
     // 다른 달은 함께 읽는다. 읽지 못하면 보관해 둔 것을 쓴다(이번 달을 읽은 것으로 그린다).
-    const [doc, ...nearDocs] = await Promise.all([
+    const docsRead = Promise.all([
       readMonthDoc(host, cfg, session, monthId),
       ...nearIds.map((m) => readMonthDoc(host, cfg, session, m).catch(() => null)),
     ]);
+    const lookRead = readLook(host, cfg, session).catch(() => null); // 테마를 읽지 못해도 달은 그린다(보관해 둔 테마로)
+    const [doc, ...nearDocs] = await docsRead;
     const near: NearMonth[] = nearIds.map((m, i) => {
       const got = nearDocs[i];
       return got ? { monthId: m, days: got.days, times: got.times, fresh: true } : cachedNear(host, m);
     });
     const month: MonthData = { monthId, days: doc.days };
     writeCache(host, month, doc.times, now, near);
+    look = keepLook(host, session.uid, await lookRead);
     // 던지지 않는다. 알림 기능이 멈춰 끝나지 않아도 5초 뒤에는 그린다(예약은 다음 실행에 다시 한다).
     if (!alarmsDone) await waitAtMost(host, syncAlarms(host, cfg, session, now), ALARM_SYNC_WAIT_MS, SYNC_UNKNOWN);
     return await drawMonth(withPending(host, month, doc.times, now, true, near), false);
@@ -1568,7 +1595,7 @@ function statusOf(host: Host, now: Date): string {
     const { version, unfinished, skipUntil, note, libNote } = readUpdateState(host);
     return statusText({
       now: now.getTime(), draws: drawsOf(cache.draws), web: webProbeOf(cache.web), activeAt, leave: leaveOf(cache.leave), pending: pendingStateOf(cache.pending), bridge: bridgeOf(cache.bridge),
-      update: { version, unfinished, skipUntil, note, libNote }, reload: triesOf(cache.reload),
+      update: { version, unfinished, skipUntil, note, libNote }, reload: triesOf(cache.reload), skin: skinNoteOf(cache.skin),
     });
   } catch {
     return '';

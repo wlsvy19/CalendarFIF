@@ -10,9 +10,11 @@ import type { Family, Size } from './sizes';
 import { ALARM_MARK, COUNTDOWN_MARK } from './eventLines';
 import { fitRows } from '../core/memoRows';
 import { fitText, memoLines, wrapText } from './text';
-import { PALETTES, dayBackground, type Palette } from './theme';
+import type { SkinId } from '../web/appearance';
+import { PLAIN, widgetSkin, type WidgetSkin } from './skinLook';
+import type { Dyn } from './theme';
 
-export type Dyn = { light: string; dark: string }; // 밝은 화면과 어두운 화면의 색 ('#RRGGBB')
+export type { Dyn } from './theme';
 export type Pad = [top: number, leading: number, bottom: number, trailing: number];
 export type TextNode = { kind: 'text'; text: string; size: number; weight: 'regular' | 'medium' | 'semibold' | 'bold'; color: Dyn; opacity?: number; lines: number; minScale?: number }; // lines: 줄 수 제한(0은 제한 없음)
 export type SpacerNode = { kind: 'spacer'; length: number | null }; // null은 남는 곳을 채운다
@@ -29,16 +31,9 @@ export type Tree = { background: Dyn; padding: Pad; spacing: number; children: N
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const MONTH_OPTS = { layout: 'month', maxRows: 6, pastWeeks: 0, weekStart: 0, firstWeek: 'jan1' } as const;
 
-type Colors = { surface: Dyn; ink: Dyn; muted: Dyn; hairline: Dyn; accent: Dyn; onAccent: Dyn; sun: Dyn; sat: Dyn; term: Dyn };
-const pair = (key: keyof Palette): Dyn => ({ light: PALETTES.light[key], dark: PALETTES.dark[key] });
-const C: Colors = {
-  surface: pair('surface'), ink: pair('ink'), muted: pair('muted'), hairline: pair('hairline'),
-  accent: pair('accent'), onAccent: pair('onAccent'), sun: pair('sun'), sat: pair('sat'), term: pair('term'),
-};
-
-const dowColor = (dow: number): Dyn => (dow === 0 ? C.sun : dow === 6 ? C.sat : C.ink);
+type Colors = WidgetSkin['c'];
+const dowColor = (C: Colors, dow: number): Dyn => (dow === 0 ? C.sun : dow === 6 ? C.sat : C.ink);
 const validColor = (day: DayValue | undefined): string => (day && day.color !== '' && isColor(day.color) ? day.color : '');
-const dayPair = (color: string): Dyn => ({ light: dayBackground(color, 'light'), dark: dayBackground(color, 'dark') });
 
 /** 완료 줄 앞에 붙이는 표시. 결합 글자(취소선)는 한글 위에서 깨질 수 있어 쓰지 않는다. */
 const DONE_MARK = '\u2713 ';
@@ -87,7 +82,7 @@ function wrapLine(line: { text: string; done: boolean }, size: number, width: nu
  * 알림과 카운트다운은 첫 행 앞에 웹앱과 같은 그림을 놓고 이어지는 행은 그림 자리만큼 들인다
  * (2026-11-18 사용자: 위젯의 종이 달력의 종과 달랐다. "캘린더에서 보이는거와 위젯에서 보이는거가 같아야").
  */
-function memoRows(w: Wrapped, count: number, size: number, extra: Partial<TextNode> = {}): Node[] {
+function memoRows(C: Colors, w: Wrapped, count: number, size: number, extra: Partial<TextNode> = {}): Node[] {
   // 끝낸 줄은 0.55, 다른 달의 칸(extra.opacity 0.4)이면 거기에 곱한다.
   const fade = Math.round((extra.opacity ?? 1) * (w.done ? 0.55 : 1) * 100) / 100;
   const dim = fade < 1 ? { opacity: fade } : {};
@@ -105,15 +100,22 @@ function memoRows(w: Wrapped, count: number, size: number, extra: Partial<TextNo
 const monthTitle = (monthId: string): string => `${monthId.slice(0, 4)}년 ${Number(monthId.slice(5, 7))}월`;
 const weekdayOfKey = (key: string): number => new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10))).getUTCDay();
 
-function header(title: string, offline: boolean): StackNode {
-  const children: Node[] = [text(title, 17, 'bold', C.ink, 1, { minScale: 0.7 }), flex()];
-  if (offline) children.push(text('오프라인', 11, 'regular', C.muted, 1));
-  return { kind: 'stack', dir: 'h', children };
+/** 테마의 칸 사이(pt). 그림이 사이로 보인다. 기본 모습은 1pt의 선이다. */
+const SKIN_GAP = 2;
+/** 테마에서 제목 줄과 요일 줄이 앉는 판(폰 달력의 머리와 같다). 기본 모습이면 아무것도 더하지 않는다. */
+const bar = (k: WidgetSkin, radius: number, padding: Pad): Partial<StackNode> =>
+  (k.panel ? { background: k.cell, radius, padding, border: { width: 1, color: k.panel.line } } : {});
+
+function header(k: WidgetSkin, title: string, offline: boolean): StackNode {
+  const children: Node[] = [text(title, 17, 'bold', k.c.ink, 1, { minScale: 0.7 }), flex()];
+  if (offline) children.push(text('오프라인', 11, 'regular', k.c.muted, 1));
+  return { kind: 'stack', dir: 'h', ...bar(k, k.panel?.radius ?? 0, [2, 9, 2, 9]), children };
 }
 
-function weekdayRow(): StackNode {
+function weekdayRow(k: WidgetSkin): StackNode {
+  const C = k.c;
   return {
-    kind: 'stack', dir: 'h', spacing: 1,
+    kind: 'stack', dir: 'h', spacing: k.panel ? SKIN_GAP : 1, ...bar(k, k.panel?.cellRadius ?? 0, [1, 0, 1, 0]),
     children: WEEKDAYS.map((w, i): Node => ({
       kind: 'stack', dir: 'h',
       children: [flex(), text(w, 11, 'semibold', i === 0 ? C.sun : i === 6 ? C.sat : C.muted, 1), flex()],
@@ -123,12 +125,13 @@ function weekdayRow(): StackNode {
 
 type CellLayout = { innerWidth: number; capacity: number; lunar: boolean };
 
-function dayCell(cell: GridCell, day: DayValue | undefined, today: string, lay: CellLayout): StackNode {
+function dayCell(k: WidgetSkin, cell: GridCell, day: DayValue | undefined, today: string, lay: CellLayout): StackNode {
+  const C = k.c;
   const color = validColor(day);
   const hasColor = color !== '';
   // 공휴일과 대체공휴일은 요일과 상관없이 빨간 날이다.
   const holiday = holidayLabel(cell.dateKey);
-  const numberColor = cell.dateKey === today ? C.onAccent : hasColor ? C.ink : holiday !== '' ? C.sun : dowColor(cell.dow);
+  const numberColor = cell.dateKey === today ? C.onAccent : hasColor ? C.ink : holiday !== '' ? C.sun : dowColor(C, cell.dow);
   const numberText = text(String(cell.dayOfMonth), DAY_NUMBER_SIZE, 'semibold', numberColor, 1, cell.inMonth ? {} : { opacity: 0.4 });
   // 머리 줄: 숫자는 앞쪽, 음력은 뒤쪽 가장자리. 절기나 복날이면 음력 대신 그 이름을 초록으로 적는다(둘이 겹치면 절기).
   // 다른 달의 칸(앞뒤 며칠)도 웹앱의 칸처럼 음력, 공휴일 이름, 메모를 흐리게(0.4) 적고 배경은 그대로 칠한다.
@@ -166,51 +169,63 @@ function dayCell(cell: GridCell, day: DayValue | undefined, today: string, lay: 
     const memo = (t: string, extra: Partial<TextNode> = {}): Node => leading(text(t, 9, 'regular', C.ink, 1, { minScale: 0.9, ...extra }));
     const wrapped = memoLines(day.text).map((l) => wrapLine(l, 9, lay.innerWidth));
     const { counts, more } = fitRows(wrapped.map((w) => w.rows.length), capacity);
-    counts.forEach((n, i) => children.push(...memoRows(wrapped[i], n, 9, { minScale: 0.9, ...faded })));
+    counts.forEach((n, i) => children.push(...memoRows(C, wrapped[i], n, 9, { minScale: 0.9, ...faded })));
     if (more > 0) children.push(memo(`+${more}`, faded));
   }
   children.push(flex());
   // 오늘 칸은 웹앱의 칸처럼 강조색 테두리를 두른다(styles.css의 .cell.today).
-  const border = cell.dateKey === today ? { border: { width: TODAY_BORDER, color: C.accent } } : {};
-  return { kind: 'stack', dir: 'v', padding: [2, 2, 2, 2], background: hasColor ? dayPair(color) : C.surface, ...border, children };
+  const border = cell.dateKey === today ? { border: { width: TODAY_BORDER, color: C.accent } } : k.panel ? { border: { width: 1, color: k.panel.line } } : {};
+  const rest = cell.dow === 0 || cell.dow === 6 || holiday !== '';
+  const background = hasColor ? k.day(color) : rest ? k.rest : k.cell;
+  return { kind: 'stack', dir: 'v', padding: [2, 2, 2, 2], background, ...(k.panel ? { radius: k.panel.cellRadius } : {}), ...border, children };
 }
 
-function weekRow(cells: GridCell[], month: MonthData, today: string, lay: CellLayout): StackNode {
+function weekRow(k: WidgetSkin, cells: GridCell[], month: MonthData, today: string, lay: CellLayout): StackNode {
   return {
-    kind: 'stack', dir: 'h', spacing: 1,
+    kind: 'stack', dir: 'h', spacing: k.panel ? SKIN_GAP : 1,
     children: cells.map((c) => {
       const inMonth = c.monthId === month.monthId;
-      return dayCell({ ...c, inMonth }, dayOfCell(month, c), today, lay);
+      return dayCell(k, { ...c, inMonth }, dayOfCell(month, c), today, lay);
     }),
   };
 }
 
+/** 테마에서 위젯 가장자리의 여백(pt). */
+const SKIN_EDGE = 8;
+
 function gridTree(input: TreeInput): Tree {
   const { family, size, today, month, offline } = input;
+  const k = widgetSkin(input.skin ?? 'default');
   const rows = family === 'medium'
     ? buildPage({ ...MONTH_OPTS, layout: 'week' }, today).rows
     : buildPage(MONTH_OPTS, `${month.monthId}-01`).rows;
   const weeks = rows.length;
-  const cellHeight = (size.height - 24 - 22 - 4 - 14 - 3 - (weeks - 1)) / weeks;
+  // 테마는 판의 안쪽 여백만큼 더 쓰고 바깥 여백과 틈을 줄여, 칸의 크기가 기본 모습과 거의 같다.
+  const cellHeight = k.panel
+    ? (size.height - 2 * SKIN_EDGE - 26 - 16 - 4 - SKIN_GAP * (weeks - 1)) / weeks
+    : (size.height - 24 - 22 - 4 - 14 - 3 - (weeks - 1)) / weeks;
   const lay: CellLayout = {
-    innerWidth: (size.width - 24 - 6) / 7 - 4,
+    innerWidth: (k.panel ? size.width - 2 * SKIN_EDGE - 6 * SKIN_GAP : size.width - 24 - 6) / 7 - 4,
     capacity: Math.min(family === 'medium' ? 6 : Infinity, Math.max(0, Math.floor((cellHeight - 4 - 15 - 2) / 11))),
     lunar: input.lunar !== false,
   };
+  const edge = k.panel ? SKIN_EDGE : 12;
   return {
-    background: C.surface, padding: [12, 12, 12, 12], spacing: 0,
+    background: k.base, padding: [edge, edge, edge, edge], spacing: 0,
     children: [
-      header(monthTitle(month.monthId), offline),
-      fixed(4),
-      weekdayRow(),
-      fixed(3),
-      { kind: 'stack', dir: 'v', spacing: 1, background: C.hairline, children: rows.map((r) => weekRow(r.cells, month, today, lay)) },
+      header(k, monthTitle(month.monthId), offline),
+      fixed(k.panel ? 2 : 4),
+      weekdayRow(k),
+      fixed(k.panel ? 2 : 3),
+      { kind: 'stack', dir: 'v', spacing: k.panel ? SKIN_GAP : 1, ...(k.panel ? {} : { background: k.c.hairline }), children: rows.map((r) => weekRow(k, r.cells, month, today, lay)) },
     ],
   };
 }
 
 function smallTree(input: TreeInput): Tree {
   const { today, month, offline } = input;
+  const k = widgetSkin(input.skin ?? 'default');
+  const C = k.c;
   const dow = weekdayOfKey(today);
   const holiday = holidayLabel(today);
   // 날짜 아래 한 줄: 음력, 절기와 복날, 공휴일 이름. 모두 없으면 줄을 두지 않는다.
@@ -223,16 +238,16 @@ function smallTree(input: TreeInput): Tree {
     memo.push(leading(text('메모 없음', 11, 'regular', C.muted, 1)));
   } else {
     // 날짜 아래 줄이 있으면 메모 한 행을 덜 넣는다(작은 위젯의 높이를 넘지 않게). 긴 줄은 위젯 폭(어림)에서 접는다.
-    const wrapped = lines.map((l) => wrapLine(l, 11, input.size.width - 24));
+    const wrapped = lines.map((l) => wrapLine(l, 11, input.size.width - (k.panel ? 30 : 24)));
     const { counts, more } = fitRows(wrapped.map((w) => w.rows.length), under === '' ? 6 : 5);
-    counts.forEach((n, i) => memo.push(...memoRows(wrapped[i], n, 11)));
+    counts.forEach((n, i) => memo.push(...memoRows(C, wrapped[i], n, 11)));
     if (more > 0) memo.push(leading(text(`+${more}`, 11, 'regular', C.muted, 1)));
   }
   const children: Node[] = [
     {
       kind: 'stack', dir: 'h', spacing: 8, align: 'center',
       children: [
-        text(String(Number(today.slice(8, 10))), 34, 'bold', holiday !== '' ? C.sun : dowColor(dow), 1),
+        text(String(Number(today.slice(8, 10))), 34, 'bold', holiday !== '' ? C.sun : dowColor(C, dow), 1),
         { kind: 'stack', dir: 'v', children: [text(`${Number(today.slice(5, 7))}월`, 12, 'regular', C.muted, 1), text(`${WEEKDAYS[dow]}요일`, 12, 'semibold', C.muted, 1)] },
         flex(),
       ],
@@ -243,11 +258,16 @@ function smallTree(input: TreeInput): Tree {
     flex(),
   ];
   if (offline) children.push({ kind: 'stack', dir: 'h', children: [flex(), text('오프라인', 10, 'regular', C.muted, 1)] });
-  return { background: color !== '' ? dayPair(color) : C.surface, padding: [12, 12, 12, 12], spacing: 0, children };
+  if (k.panel) {
+    // 그림 위에 글자를 바로 놓지 않고 칸 하나를 깔아 그 위에 놓는다(날짜의 배경색도 그 칸의 색이다).
+    const panel: StackNode = { kind: 'stack', dir: 'v', background: color !== '' ? k.day(color) : k.cell, radius: k.panel.radius, border: { width: 1, color: k.panel.line }, padding: [7, 9, 7, 9], children };
+    return { background: k.base, padding: [6, 6, 6, 6], spacing: 0, children: [panel] };
+  }
+  return { background: color !== '' ? k.day(color) : k.base, padding: [12, 12, 12, 12], spacing: 0, children };
 }
 
-/** lunar: 음력을 적을지(없으면 적는다). 공휴일은 늘 표시한다. */
-export type TreeInput = { family: Family; size: Size; today: string; month: MonthData; offline: boolean; lunar?: boolean };
+/** lunar: 음력을 적을지(없으면 적는다). 공휴일은 늘 표시한다. skin: 달력에서 고른 테마(없으면 기본 모습). */
+export type TreeInput = { family: Family; size: Size; today: string; month: MonthData; offline: boolean; lunar?: boolean; skin?: SkinId };
 
 /** 위젯에 놓을 것을 정한다. size는 줄 수와 글자 수를 가늠하는 데만 쓰고, 나무의 어느 것도 고정된 크기를 갖지 않는다. */
 export function buildTree(input: TreeInput): Tree {
@@ -256,6 +276,7 @@ export function buildTree(input: TreeInput): Tree {
 
 /** 로그인 안내나 오류처럼 글만 보여 주는 위젯. */
 export function messageTree(input: { title: string; lines: string[] }): Tree {
+  const C = PLAIN.c;
   return {
     background: C.surface, padding: [14, 14, 14, 14], spacing: 0,
     children: [

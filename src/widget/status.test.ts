@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bridgeOf, clock, drawsOf, leaveOf, reloadLines, statusText, type UpdateNote } from './status';
+import { bridgeOf, clock, drawsOf, leaveOf, reloadLines, skinNoteOf, statusText, type UpdateNote } from './status';
 import type { ReloadTry } from './reload';
 
 const NOW = new Date(2026, 10, 17, 10, 5, 0).getTime();
@@ -36,6 +36,13 @@ describe('기록 읽기', () => {
 describe('statusText', () => {
   it('적어 둔 것이 하나도 없으면 빈 글', () => {
     expect(statusText(nothing)).toBe('');
+  });
+
+  it('마지막으로 그린 위젯의 테마와 그림을 받은 결과를 적는다', () => {
+    const line = (skin: unknown): string | undefined => statusText({ ...nothing, skin: skinNoteOf(skin) }).split('\n').find((l) => l.startsWith('테마'));
+    expect(line({ at: at(10, 2, 56), id: 'cyber', note: '그림 있음' })).toBe('테마(10:02:56): 사이버펑크, 그림 있음');
+    expect(line({ at: at(10, 2, 56), id: 'default', note: '' })).toBe('테마(10:02:56): 기본값');
+    expect([line(undefined), line({ at: 0, id: 'sea' }), line({ at: 5 })]).toEqual([undefined, undefined, undefined]);
   });
 
   it('닫은 뒤 단축어로 홈 화면으로 보냈는지 적는다', () => {

@@ -1,5 +1,10 @@
+import { deleteApp, initializeApp } from 'firebase/app';
+import { connectAuthEmulator, getAuth, signInWithEmailAndPassword } from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { readEvents, readMonth, refreshSession, signIn, type ApiError, type Config } from '../../src/widget/api';
+import type { Look } from '../../src/web/look';
+import { firestoreLookRemote } from '../../src/web/lookStore';
+import { readEvents, readLook, readMonth, refreshSession, signIn, type ApiError, type Config } from '../../src/widget/api';
 import { drawnTexts, makeFakeHost, nativeTexts, type FakeHost } from '../../src/widget/fakeHost';
 import { run } from '../../src/widget/main';
 import { OWNER } from './env';
@@ -78,6 +83,33 @@ describe('위젯의 REST 호출 (에뮬레이터)', () => {
     const s = await signIn(host, cfg, account.email, account.password);
     const items = await readEvents(host, cfg, s);
     expect(items.abc123).toMatchObject({ type: 'alarm', date: '2031-02-03', text: '시험 알림', time: '09:30', advance: [0] });
+  });
+
+  it('웹앱에서 고른 테마를 서버를 거쳐 위젯이 따른다(실제 규칙)', async () => {
+    const s = await signIn(host, cfg, account.email, account.password);
+    const app = initializeApp({ projectId: 'demo-calfif', apiKey: 'demo-key' }, 'look-test');
+    try {
+      const auth = getAuth(app);
+      connectAuthEmulator(auth, `http://${AUTH}`, { disableWarnings: true });
+      const db = getFirestore(app);
+      const [fsHost, fsPort] = FIRESTORE.split(':');
+      connectFirestoreEmulator(db, fsHost, Number(fsPort));
+      await signInWithEmailAndPassword(auth, account.email, account.password);
+      const remote = firestoreLookRemote(db, OWNER);
+      await remote.save({ skin: 'sea', at: 1_700_000_000_000 });
+      expect(await readLook(host, cfg, s)).toEqual({ skin: 'sea', at: 1_700_000_000_000 });
+      // 다른 화면은 나중에 고른 것을 듣는다.
+      const heard: (Look | 'none')[] = [];
+      const stop = remote.watch((look) => heard.push(look));
+      await remote.save({ skin: 'cyber', at: 1_700_000_000_001 });
+      await expect.poll(() => heard.at(-1)).toEqual({ skin: 'cyber', at: 1_700_000_000_001 });
+      stop();
+      const widget = makeFakeHost({ keychain: { 'calendarfif.refreshToken': s.refreshToken, 'calendarfif.uid': OWNER }, widgetFamily: 'large' });
+      await run(widget, cfg, () => new Date());
+      expect(JSON.parse([...widget.state.files.entries()].find(([k]) => k.endsWith('cache.json'))![1])).toMatchObject({ look: { uid: OWNER, skin: 'cyber' }, skin: { id: 'cyber' } });
+    } finally {
+      await deleteApp(app);
+    }
   });
 
   it('틀린 비밀번호는 credentials', async () => {

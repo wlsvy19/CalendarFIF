@@ -40,16 +40,24 @@ service cloud.firestore {
         : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['sender']);
     }
 
-    // 알림과 카운트다운(events)과 푸시 알림(push): 문서 둘. 달 문서와 같은 사람만.
+    // 고른 테마(look): 웹앱이 쓰고 위젯이 읽는다.
+    function validLook(d) {
+      return d.keys().hasOnly(['skin', 'at']) && d.keys().hasAll(['skin', 'at'])
+        && d.skin is string && d.skin.size() > 0 && d.skin.size() <= 20
+        && d.at is number;
+    }
+
+    // 알림과 카운트다운(events), 푸시 알림(push), 고른 테마(look): 문서 셋. 달 문서와 같은 사람만.
     match /users/{uid}/data/{docId} {
       allow read: if signedIn()
         && request.auth.uid == uid
-        && (docId == 'events' || docId == 'push')
+        && (docId == 'events' || docId == 'push' || docId == 'look')
         && (uid == '__OWNER_UID__' || isActive(uid));
       allow write: if signedIn()
         && request.auth.uid == uid
         && (uid == '__OWNER_UID__' || isActive(uid))
         && (docId == 'events'
+          || (docId == 'look' && request.method != 'delete' && validLook(request.resource.data))
           || (docId == 'push'
             && (request.method == 'delete' || (validPush(request.resource.data) && senderUntouched()))));
     }

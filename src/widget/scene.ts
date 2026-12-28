@@ -7,6 +7,8 @@ import type { DayValue } from '../core/types';
 import type { Family, Size } from './sizes';
 import { isColor } from '../core/color';
 import { capLines, estimateWidth, fitText, memoLines, wrapText } from './text';
+import type { SkinId } from '../web/appearance';
+import { sceneSkin } from './skinLook';
 import { PALETTES, dayBackground, type Palette, type Theme } from './theme';
 
 export type Draw =
@@ -85,7 +87,7 @@ function pushRect(draws: Draw[], x: number, y: number, w: number, h: number, col
 const monthTitle = (monthId: string): string => `${monthId.slice(0, 4)}년 ${Number(monthId.slice(5, 7))}월`;
 const weekdayOfKey = (key: string): number => new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10))).getUTCDay();
 
-type Ctx = { draws: Draw[]; p: Palette; theme: Theme; s: number; lunar: boolean };
+type Ctx = { draws: Draw[]; p: Palette; day(color: string): string; s: number; lunar: boolean };
 
 const dowColor = (p: Palette, dow: number): string => (dow === 0 ? p.sun : dow === 6 ? p.sat : p.ink);
 
@@ -104,10 +106,10 @@ function drawWeekdays(c: Ctx, gridX: number, cellW: number, gap: number, y: numb
 }
 
 function drawCell(c: Ctx, cell: GridCell, x: number, y: number, w: number, h: number, day: DayValue | undefined, today: string, maxLines: number): void {
-  const { draws, p, theme, s } = c;
+  const { draws, p, s } = c;
   const color = validColor(day);
   const hasColor = color !== '';
-  pushRect(draws, x, y, w, h, hasColor ? dayBackground(color, theme) : p.surface);
+  pushRect(draws, x, y, w, h, hasColor ? c.day(color) : p.surface);
   // 오늘 칸은 웹앱의 칸처럼 강조색 테두리를 안쪽에 두른다(tree.ts의 dayCell과 같다).
   if (cell.dateKey === today) {
     const bw = 1.5 * s;
@@ -183,7 +185,7 @@ function drawCell(c: Ctx, cell: GridCell, x: number, y: number, w: number, h: nu
 function buildGrid(input: Parameters<typeof buildScene>[0], p: Palette): Scene {
   const { family, theme, size, today, month, offline } = input;
   const s = size.width / 364;
-  const c: Ctx = { draws: [], p, theme, s, lunar: input.lunar !== false };
+  const c: Ctx = { draws: [], p, day: sceneSkin(input.skin ?? 'default')?.day ?? ((color) => dayBackground(color, theme)), s, lunar: input.lunar !== false };
   const pad = 12 * s;
   const gap = 1 * s;
   const gridX = pad;
@@ -262,8 +264,9 @@ export function buildScene(input: {
   month: MonthData; // 오늘이 속한 달
   offline: boolean; // 보관해 둔 자료를 그리는 중인가
   lunar?: boolean; // 음력을 적을지(없으면 적는다). 공휴일은 늘 표시한다
+  skin?: SkinId; // 달력에서 고른 테마. 그림 위젯은 색만 따른다
 }): Scene {
-  const p = PALETTES[input.theme];
+  const p = sceneSkin(input.skin ?? 'default')?.palette ?? PALETTES[input.theme];
   return input.family === 'small' ? buildSmall(input, p) : buildGrid(input, p);
 }
 

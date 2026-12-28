@@ -5,6 +5,7 @@
  * 고치고 바로 홈 화면으로 나와도, 위젯이 새로 그려질 때 서버에 아직 닿지 않은 것까지 보이게 하려는 것이다.
  */
 import type { DayValue, PendingEdit } from '../core/types';
+import type { Look } from './look';
 
 /** src/widget/pending.ts의 PENDING_GLOBAL과 같아야 한다. */
 export const PENDING_GLOBAL = '__calfifPending';
@@ -14,8 +15,9 @@ export const PENDING_GLOBAL = '__calfifPending';
  * 올릴 것이 없으면 빈 목록이다(스크립트가 앞에 적어 둔 것을 지운다).
  * valueOf가 null을 주면(그 달을 아직 서버에서 읽지 못했다) 대기열의 마지막 값을 그대로 적는다. 읽지 못한 달에 맞춰 합친 값은
  * 틀릴 수 있다(한 줄을 더한 편집이 그 한 줄만 남는다).
+ * look: 이 화면에서 고른 테마(고른 적이 있을 때만). 서버에 닿기 전에 위젯이 그려져도 새 테마로 나오게 한다.
  */
-export function pendingForWidget(uid: string, pending: PendingEdit[], valueOf: (monthId: string, day: string) => DayValue | null, n = 0): string {
+export function pendingForWidget(uid: string, pending: PendingEdit[], valueOf: (monthId: string, day: string) => DayValue | null, n = 0, look?: Look): string {
   const latest = new Map<string, { monthId: string; day: string; editedAt: number; next: DayValue }>();
   for (const e of pending) {
     const key = `${e.monthId}-${e.day}`;
@@ -29,7 +31,7 @@ export function pendingForWidget(uid: string, pending: PendingEdit[], valueOf: (
       const value = valueOf(e.monthId, e.day) ?? e.next;
       return { monthId: e.monthId, day: e.day, text: value.text, color: value.color, editedAt: e.editedAt };
     });
-  return JSON.stringify({ v: 1, uid, n, edits });
+  return JSON.stringify({ v: 1, uid, n, edits, ...(look && look.at > 0 ? { look } : {}) });
 }
 
 /**
@@ -39,7 +41,7 @@ export function pendingForWidget(uid: string, pending: PendingEdit[], valueOf: (
  * 보여 주는 값만 달라진 것(다른 기기가 고친 것과 합쳐졌다)은 세지 않는다: 저장이 아니다.
  * bump: 달의 편집이 아닌 저장(알림, 카운트다운)이 서버에 올라갔을 때 부른다. n만 하나 는다(목록은 그대로다: 스크립트는 저장으로 본다).
  */
-export function pendingTeller(uid: string): { text(pending: PendingEdit[], valueOf: (monthId: string, day: string) => DayValue | null): string; bump(): void } {
+export function pendingTeller(uid: string, look: () => Look | undefined = () => undefined): { text(pending: PendingEdit[], valueOf: (monthId: string, day: string) => DayValue | null): string; bump(): void } {
   let n = 0;
   let last: string | null = null;
   const text = (pending: PendingEdit[], valueOf: (monthId: string, day: string) => DayValue | null): string => {
@@ -49,7 +51,7 @@ export function pendingTeller(uid: string): { text(pending: PendingEdit[], value
       last = keys;
       n += 1;
     }
-    return pendingForWidget(uid, pending, valueOf, n);
+    return pendingForWidget(uid, pending, valueOf, n, look());
   };
   return { text, bump: () => { n += 1; } };
 }

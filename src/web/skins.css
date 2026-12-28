@@ -23,6 +23,12 @@
   --skin-art: url('./assets/skin-city3d.svg'); --skin-art-h: 80%;
   --skin-sky: linear-gradient(to top, rgba(226, 138, 104, 0.9) 46%, rgba(178, 86, 120, 0.8) 62%, rgba(70, 54, 112, 0.74) 80%, rgba(24, 30, 66, 0.7) 100%);
 }
+:root[data-skin="cyber"],
+.skin-shot[data-skin="cyber"] {
+  --skin-radius: 2px; --skin-line: rgba(80, 226, 245, 0.28); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-cyber.svg'); --skin-art-h: 100%;
+  --skin-sky: linear-gradient(to top, rgba(20, 10, 38, 0.92) 6%, rgba(120, 34, 110, 0.88) 34%, rgba(52, 22, 92, 0.84) 62%, rgba(10, 9, 32, 0.84) 100%);
+}
 :root[data-skin="sea"],
 .skin-shot[data-skin="sea"] {
   --skin-radius: 12px; --skin-line: rgba(16, 74, 98, 0.18); --skin-bar: var(--desk-cell-bg);
@@ -87,6 +93,7 @@
 :root:not(.desk):is([data-skin="paper"], [data-skin="sea"]) { --skin-base: #ffffff; --skin-sat: #1d3f8c; --skin-day: 40%; }
 :root:not(.desk)[data-skin="city"] { --skin-x: 14%; }
 :root:not(.desk)[data-skin="city3d"] { --skin-x: 30%; }
+:root:not(.desk)[data-skin="cyber"] { --skin-x: 53%; }
 :root:not(.desk)[data-skin="sea"] { --skin-x: 44%; }
 :root:not(.desk)[data-skin="forest"] { --skin-x: 56%; }
 :root:not(.desk)[data-skin="space"] { --skin-x: 82%; }
@@ -131,6 +138,7 @@
 :root:not(.desk)[data-skin] .calendar .cell:is(.sun, .sat, .holiday) { background: var(--desk-rest-bg); }
 :root:not(.desk)[data-skin] .calendar .cell:not(.today) { box-shadow: inset 0 0 0 1px var(--skin-line); }
 :root:not(.desk)[data-skin="city3d"] .calendar .cell:not(.today) { box-shadow: inset 0 0 0 1px var(--skin-line), inset 0 1px 0 rgba(255, 238, 220, 0.4), inset 0 -2px 0 rgba(8, 5, 24, 0.42); }
+:root:not(.desk)[data-skin="cyber"] .calendar .cell:not(.today) { box-shadow: inset 0 0 0 1px var(--skin-line), inset 0 -2px 0 rgba(255, 63, 164, 0.5); }
 :root:not(.desk)[data-skin] .calendar .cell.today { --accent: var(--desk-today); }
 :root:not(.desk)[data-skin] .calendar .cell[data-color] { background: color-mix(in srgb, var(--day-color) var(--skin-day), var(--skin-solid)); }
 :root:not(.desk)[data-skin] .calendar .wk { border-radius: calc(var(--skin-radius) * 0.7); background: var(--skin-bar); }

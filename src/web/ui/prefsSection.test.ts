@@ -74,11 +74,11 @@ it('화살표 키로 옆의 것을 고르고 초점도 따라간다(끝에서 �
   expect(m.last().theme).toBe('dark');
 });
 
-it('테마 카드 여덟이 있고, 누르면 바로 바꾼다. 테마를 쓰는 동안 밝기와 색상은 잠기고 고른 값은 남는다', () => {
+it('테마 카드 아홉이 있고, 누르면 바로 바꾼다. 테마를 쓰는 동안 밝기와 색상은 잠기고 고른 값은 남는다', () => {
   const m = mount({ ...DEFAULT_PREFS, theme: 'light', accent: 'pink' });
   const cards = m.radios('prefSkin');
-  expect(cards.map((b) => b.querySelector('.skin-name')!.textContent)).toEqual(['기본값', '한지', '밤하늘', '도시 2D', '도시 3D', '바다', '숲', '우주']);
-  expect(cards.map((b) => b.querySelector<HTMLElement>('.skin-shot')!.dataset.skin)).toEqual(['default', 'paper', 'night', 'city', 'city3d', 'sea', 'forest', 'space']);
+  expect(cards.map((b) => b.querySelector('.skin-name')!.textContent)).toEqual(['기본값', '한지', '밤하늘', '도시 2D', '도시 3D', '사이버펑크', '바다', '숲', '우주']);
+  expect(cards.map((b) => b.querySelector<HTMLElement>('.skin-shot')!.dataset.skin)).toEqual(['default', 'paper', 'night', 'city', 'city3d', 'cyber', 'sea', 'forest', 'space']);
   const locked = (): boolean[] => ['prefTheme', 'prefAccent'].map((id) => m.group(id).closest<HTMLElement>('.pref-row')!.inert);
   const hint = m.el.querySelector<HTMLElement>('.pref-hint')!;
   expect([m.checked('prefSkin'), locked(), hint.hidden]).toEqual(['default', [false, false], true]);

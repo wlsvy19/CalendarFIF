@@ -2,6 +2,7 @@
  * Scriptable의 메뉴에 적는 상태. 아이폰에서 위젯과 달력 화면이 실제로 무엇을 했는지 볼 길이 이것뿐이다
  * (PC에서는 아이폰의 위젯을 볼 수 없다). 위젯과 달력을 띄운 스크립트가 보관 파일에 적어 두고, 메뉴가 읽어 보여 준다.
  */
+import { SKINS } from '../web/skins';
 import type { PendingState, WebProbe } from './pending';
 import { REPEATABLE, outcomeOf, verdictOf, type ReloadHow, type ReloadTry, type Verdict } from './reload';
 
@@ -28,6 +29,13 @@ export function drawsOf(v: unknown): DrawNote[] {
     if (isObject(d) && num(d.at) > 0) out.push({ at: num(d.at), v: str(d.v), src: str(d.src), over: num(d.over), next: num(d.next) });
   }
   return out.slice(-MAX_DRAWS);
+}
+
+/** 마지막으로 그린 위젯의 테마(id)와 뒤에 깐 그림을 받은 결과(note, 그림이 없으면 빈 글). */
+export type SkinNote = { at: number; id: string; note: string };
+/** 보관 파일의 skin 칸을 읽는다. 없으면 null. */
+export function skinNoteOf(v: unknown): SkinNote | null {
+  return isObject(v) && num(v.at) > 0 && str(v.id) !== '' ? { at: num(v.at), id: str(v.id), note: str(v.note) } : null;
 }
 
 /** 보관 파일의 bridge 칸을 읽는다. 없으면 null. */
@@ -88,7 +96,7 @@ export function reloadLines(tries: ReloadTry[], now: number): string[] {
 /** 메뉴에 적을 상태 글(여러 줄). 적을 것이 하나도 없으면 빈 글. */
 export function statusText(input: {
   now: number; draws: DrawNote[]; web: WebProbe | null; activeAt: number; leave?: LeaveNote | null; pending: PendingState | null; bridge: BridgeNote | null; update: UpdateNote;
-  reload?: ReloadTry[];
+  reload?: ReloadTry[]; skin?: SkinNote | null;
 }): string {
   const { now, draws, web, activeAt, pending, bridge, update } = input;
   const leave = input.leave ?? null;
@@ -98,6 +106,8 @@ export function statusText(input: {
     const last = draws[draws.length - 1];
     lines.push(`마지막 그림: ${last.v === '' ? '버전 모름' : last.v}, ${SOURCES[last.src] ?? last.src}, 얹은 편집 ${last.over}건, 다음 요청 ${span(Math.max(0, last.next - last.at))} 뒤`);
   }
+  const skin = input.skin ?? null;
+  if (skin) lines.push(`테마(${clock(skin.at, now)}): ${SKINS.find((s) => s.id === skin.id)?.label ?? skin.id}${skin.note === '' ? '' : `, ${skin.note}`}`);
   if (web) lines.push(`달력 화면(${clock(web.at, now)}): ${web.app === '' ? '웹앱 버전 모름' : `웹앱 ${web.app}`}, 서비스 워커 ${web.sw ? '있음' : '없음'}, 넘기기 ${web.bridge ? '켜짐' : '꺼짐'}`);
   // 웹 화면이 남긴 Firebase SDK의 경고와 오류(Scriptable의 "Errors Logged" 상자에는 내용이 나오지 않는다).
   // 그때 달력 화면에 보이던 것(달, 메모가 그려진 칸 수, 동기화 표시). 메모가 안 보인 까닭을 가리려고 적는다.

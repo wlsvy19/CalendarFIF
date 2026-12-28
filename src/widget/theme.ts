@@ -1,6 +1,8 @@
 import { isColor } from '../core/color';
 
 export type Theme = 'light' | 'dark';
+/** 밝은 화면과 어두운 화면의 색 ('#RRGGBB'). alpha: 비치는 정도(없으면 비치지 않는다). */
+export type Dyn = { light: string; dark: string; alpha?: number };
 export type Palette = {
   surface: string;
   surface2: string;

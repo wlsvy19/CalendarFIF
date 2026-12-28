@@ -13,7 +13,7 @@ const mine: Appearance = {
 
 describe('테마 고르기', () => {
   it('기본값 하나와 테마 일곱이 있다', () => {
-    expect(SKINS.map((s) => [s.id, s.label])).toEqual([['default', '기본값'], ['paper', '한지'], ['night', '밤하늘'], ['city', '도시 2D'], ['city3d', '도시 3D'], ['sea', '바다'], ['forest', '숲'], ['space', '우주']]);
+    expect(SKINS.map((s) => [s.id, s.label])).toEqual([['default', '기본값'], ['paper', '한지'], ['night', '밤하늘'], ['city', '도시 2D'], ['city3d', '도시 3D'], ['cyber', '사이버펑크'], ['sea', '바다'], ['forest', '숲'], ['space', '우주']]);
   });
   it('테마는 색과 투명도와 그림자만 바꾸고 글자 크기와 배치는 그대로 둔다', () => {
     const a = applySkin(mine, 'paper');
@@ -92,8 +92,8 @@ function scene(id: string): { sky: number[][]; art: { color: number[]; dot: bool
   return { sky, art };
 }
 
-it('도시 둘, 바다, 숲, 우주에는 하늘과 그림이 있다', () => {
-  for (const id of ['city', 'city3d', 'sea', 'forest', 'space']) {
+it('도시 셋, 바다, 숲, 우주에는 하늘과 그림이 있다', () => {
+  for (const id of ['city', 'city3d', 'cyber', 'sea', 'forest', 'space']) {
     expect(scene(id).sky.length, id).toBeGreaterThanOrEqual(3);
     expect(scene(id).art.length, id).toBeGreaterThanOrEqual(4);
   }

@@ -83,6 +83,8 @@ export type Host = {
     method: string; headers: Record<string, string>; body: string; timeoutInterval: number;
     loadJSON(): Promise<unknown>;
     loadString(): Promise<string>;
+    /** 받은 것을 그대로(Scriptable의 Data). */
+    load?(): Promise<unknown>;
     response: { statusCode?: number } | null;
   };
   Alert: new () => {
@@ -96,7 +98,7 @@ export type Host = {
   };
   DrawContext: new () => DrawContextLike;
   ListWidget: new () => ListWidgetLike;
-  FileManager: { local(): { documentsDirectory(): string; joinPath(a: string, b: string): string; fileExists(path: string): boolean; readString(path: string): string; writeString(path: string, text: string): void; remove(path: string): void } };
+  FileManager: { local(): { documentsDirectory(): string; joinPath(a: string, b: string): string; fileExists(path: string): boolean; readString(path: string): string; writeString(path: string, text: string): void; remove(path: string): void; /** 그림 파일(테마의 그림, skinArt.ts). 오래된 Scriptable에는 없을 수 있다. */ readImage?(path: string): unknown; write?(path: string, data: unknown): void } };
   /** name은 Scriptable에 넣은 이 스크립트의 이름이다(위젯을 눌러 이 스크립트를 다시 돌릴 때 쓴다). */
   Script: { setWidget(widget: unknown): void; complete(): void; name?(): string };
   config: { runsInWidget: boolean; runsInApp: boolean; widgetFamily: string | null };

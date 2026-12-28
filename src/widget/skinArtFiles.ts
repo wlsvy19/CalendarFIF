@@ -1,0 +1,21 @@
+/** 위젯 뒤에 깔 테마 그림(public/skins/<이름>.jpg)과 그 내용의 해시(sha256 앞 10자). 그림이 바뀌면 해시가 바뀌어 위젯이 새로 받는다. 그림을 만드는 방법은 docs/superpowers/specs/2026-12-28-desk-skins-design.md에 있다. */
+export const SKIN_ART_FILES: Readonly<Record<string, string>> = {
+  'city-small': 'ea4ee50a5c',
+  'city-medium': 'f66c6ebb47',
+  'city-large': 'd2adb0b986',
+  'city3d-small': 'da8211ec1c',
+  'city3d-medium': '482152aeb3',
+  'city3d-large': '56e6c7031e',
+  'cyber-small': '7910b2a7bc',
+  'cyber-medium': '8118a160dd',
+  'cyber-large': 'a5b4591a1f',
+  'sea-small': 'e53627c5a7',
+  'sea-medium': '8c3246d3e5',
+  'sea-large': 'db9f20f395',
+  'forest-small': '7e42e3f8a1',
+  'forest-medium': '81bba4045e',
+  'forest-large': '6f15009862',
+  'space-small': '26d08b7951',
+  'space-medium': '5918c55c51',
+  'space-large': '9edbf904da',
+};

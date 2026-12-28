@@ -4,6 +4,7 @@ import type { Config } from './api';
 import { drawnTexts, makeFakeHost, nativeTexts, widgetRecord, type FakeAnswer, type FakeNode, type FakeHost, type FakeOptions, type FakeRequest, type FakeWidgetRecord } from './fakeHost';
 import { alarmReport, readCache, run, withLogin } from "./main";
 import { POLL_JS, PROBE_JS } from './pending';
+import { widgetSkin } from './skinLook';
 import { PALETTES } from './theme';
 
 const cfg: Config = { projectId: 'demo-calfif', apiKey: 'demo-key', appUrl: 'https://example.test/' };
@@ -52,7 +53,7 @@ describe('위젯으로 실행', () => {
   it('토큰이 있으면 갱신하고, 읽고, 보관하고, 위젯을 둔다', async () => {
     const host = make({ keychain: loggedIn });
     await run(host, cfg, now);
-    expect(host.state.requests.map((r) => r.method)).toEqual(['POST', 'GET', 'GET', 'GET', 'GET']); // 갱신, 달, 쪽 끝에 보이는 12월, 알림 문서, 푸시 문서
+    expect(host.state.requests.map((r) => r.method)).toEqual(['POST', 'GET', 'GET', 'GET', 'GET', 'GET']); // 갱신, 달, 쪽 끝에 보이는 12월, 고른 테마, 알림 문서, 푸시 문서
     expect(host.state.requests[1].url).toContain('/users/owner-test-uid/months/2026-11');
     expect(host.state.requests[1].headers.Authorization).toBe('Bearer ID2');
     expect(JSON.parse(host.state.files.get(CACHE)!)).toMatchObject({ monthId: '2026-11', days: { '13': { text: '리뷰', color: 'F9BC0B' } } });
@@ -849,7 +850,7 @@ describe('아이폰 알림 예약', () => {
   it('위젯 실행 뒤 알림을 예약한다', async () => {
     const host = makeNative({ keychain: loggedIn }, withEvents());
     await run(host, cfg, now);
-    expect(host.state.requests.map((r) => r.url.split('/documents/')[1] ?? '')).toEqual(['', 'users/owner-test-uid/months/2026-11', 'users/owner-test-uid/months/2026-12', 'users/owner-test-uid/data/events', 'users/owner-test-uid/data/push']);
+    expect(host.state.requests.map((r) => r.url.split('/documents/')[1] ?? '')).toEqual(['', 'users/owner-test-uid/months/2026-11', 'users/owner-test-uid/months/2026-12', 'users/owner-test-uid/data/look', 'users/owner-test-uid/data/events', 'users/owner-test-uid/data/push']);
     expect(host.state.scheduled.map((n) => n.identifier)).toEqual([ID]);
     expect(host.state.scheduled[0]).toMatchObject({ body: '09:30 회의', openURL: 'https://example.test/#2026-11-16' });
     expect(JSON.parse(host.state.files.get(CACHE)!)).toMatchObject({ monthId: '2026-11', events: { abc123: { text: '회의' } } });
@@ -2091,5 +2092,65 @@ describe('withLogin', () => {
     expect(withLogin('https://example.test/?via=widget&t=1', 'owner-test-uid', 'tok/1')).toBe('https://example.test/?via=widget&t=1#wl=owner-test-uid.tok%2F1');
     expect(withLogin('https://example.test/?via=widget#2026-12-06', 'u', 't')).toBe('https://example.test/?via=widget#2026-12-06&wl=u.t');
     expect(withLogin('https://example.test/', '', 't')).toBe('https://example.test/');
+  });
+});
+
+describe('달력에서 고른 테마', () => {
+  const lookDoc = (skin: string, at: number): FakeAnswer => ({ body: { fields: { skin: { stringValue: skin }, at: { integerValue: String(at) } } } });
+  /** 달과 테마와 그림을 주는 서버. */
+  const withLook = (look: () => FakeAnswer): Backend => ({
+    read: (req) => (req.url.includes('/data/look') ? look() : req.url.includes('/skins/') ? { body: 'JPEG 그림' } : req.url.includes('/data/') ? { status: 404, body: {} } : { body: memoDoc }),
+  });
+  const SEA = widgetSkin('sea');
+  const cache = (h: FakeHost) => JSON.parse(h.state.files.get(CACHE)!) as Record<string, unknown>;
+
+  it('서버에 적힌 테마의 색과 그림으로 그리고 보관한다', async () => {
+    const host = makeNative({ keychain: loggedIn, widgetFamily: 'large' }, withLook(() => lookDoc('sea', 700)));
+    await run(host, cfg, now);
+    expect(lastWidget(host).props).toMatchObject({ backgroundColor: { hex: SEA.base.light }, backgroundImage: { image: 'JPEG 그림' } });
+    expect(cache(host)).toMatchObject({ look: { uid: 'owner-test-uid', skin: 'sea', at: 700 }, skin: { id: 'sea', note: '그림 받음' } });
+    expect(host.state.requests.at(-1)?.url ?? '').not.toBe('');
+    expect(host.state.requests.filter((r) => r.url.includes('/skins/')).map((r) => r.url.split('?')[0])).toEqual(['https://example.test/skins/sea-large.jpg']);
+  });
+
+  it('테마 문서를 읽지 못하거나 거절돼도 달은 그리고, 보관해 둔 테마를 쓴다. 다른 계정의 것은 쓰지 않는다', async () => {
+    const files = (uid: string) => ({ [CACHE]: JSON.stringify({ look: { uid, skin: 'sea', at: 700 } }) });
+    for (const fail of [err(403, 'PERMISSION_DENIED'), err(503, 'x')]) {
+      const host = makeNative({ keychain: loggedIn, files: files('owner-test-uid') }, withLook(() => fail));
+      await run(host, cfg, now);
+      expect(textsOf(lastWidget(host))).toContain('리뷰');
+      expect(lastWidget(host).props.backgroundColor).toMatchObject({ hex: SEA.base.light });
+    }
+    const other = makeNative({ keychain: loggedIn, files: files('someone-else') }, withLook(() => err(503, 'x')));
+    await run(other, cfg, now);
+    expect(lastWidget(other).props.backgroundImage ?? null).toBeNull();
+  });
+
+  it('보관한 것이 서버의 것보다 나중에 고른 것이면(아직 올라가지 못했다) 그것을 쓴다. 연결이 없어도 쓴다', async () => {
+    const files = { [CACHE]: JSON.stringify({ monthId: '2026-11', days: {}, savedAt: 1, look: { uid: 'owner-test-uid', skin: 'sea', at: 900 } }) };
+    const online = makeNative({ keychain: loggedIn, files }, withLook(() => lookDoc('night', 700)));
+    await run(online, cfg, now);
+    expect(cache(online).look).toMatchObject({ skin: 'sea', at: 900 });
+    expect(lastWidget(online).props.backgroundColor).toMatchObject({ hex: SEA.base.light });
+    const offline = makeNative({ keychain: loggedIn, files }, { refresh: () => { throw new Error('offline'); } });
+    await run(offline, cfg, now);
+    expect(lastWidget(offline).props.backgroundColor).toMatchObject({ hex: SEA.base.light });
+  });
+
+  it('그림을 받지 못하면 색만 입혀 그린다', async () => {
+    const host = makeNative({ keychain: loggedIn }, { read: (req) => (req.url.includes('/data/look') ? lookDoc('sea', 1) : req.url.includes('/skins/') ? { status: 404, body: 'x' } : { body: memoDoc }) });
+    await run(host, cfg, now);
+    expect(lastWidget(host).props.backgroundColor).toMatchObject({ hex: SEA.base.light });
+    expect(lastWidget(host).props.backgroundImage ?? null).toBeNull();
+    expect(cache(host).skin).toMatchObject({ note: '그림을 받지 못함(404)' });
+  });
+
+  it('고른 적이 없으면 기본 모습이고 그림을 청하지 않는다. 그림 위젯도 그림을 청하지 않고 색만 따른다', async () => {
+    const plain = makeNative({ keychain: loggedIn }, withLook(() => ({ status: 404, body: {} })));
+    await run(plain, cfg, now);
+    expect(lastWidget(plain).props.backgroundColor).toMatchObject({ dynamic: { light: { hex: PALETTES.light.surface } } });
+    const picture = make({ keychain: loggedIn }, withLook(() => lookDoc('sea', 1)));
+    await run(picture, cfg, now);
+    for (const h of [plain, picture]) expect(h.state.requests.some((r) => r.url.includes('/skins/'))).toBe(false);
   });
 });

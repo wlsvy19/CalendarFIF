@@ -2,6 +2,7 @@ import { normalizeColor } from '../core/color';
 import { parseEventMap, type EventMap } from '../core/events';
 import { parsePushDoc, type PushDoc } from '../push/doc';
 import type { DayValue } from '../core/types';
+import { parseLook, type Look } from '../web/look';
 import type { Host } from './host';
 
 export type Config = {
@@ -175,6 +176,18 @@ export async function readPushDoc(host: Host, cfg: Config, session: Session): Pr
     const fields = isObject(a.json) && isObject(a.json.fields) ? a.json.fields : {};
     return parsePushDoc(decodeValue({ mapValue: { fields } }));
   }
+  const code = errorCode(a);
+  if (a.status === 403) throw { kind: 'denied', code } satisfies ApiError;
+  throw { kind: isClientError(a.status) ? 'failed' : 'network', code } satisfies ApiError;
+}
+
+/** 달력에서 고른 테마의 문서(users/{uid}/data/look). 고른 적이 없으면 null. */
+export async function readLook(host: Host, cfg: Config, session: Session): Promise<Look | null> {
+  const base = cfg.firestoreBase ?? 'https://firestore.googleapis.com';
+  const url = `${base}/v1/projects/${cfg.projectId}/databases/(default)/documents/users/${encodeURIComponent(session.uid)}/data/look`;
+  const a = await send(host, url, 'GET', { Authorization: `Bearer ${session.idToken}` });
+  if (a.status === 404) return null;
+  if (a.status === 200) return parseLook(decodeValue({ mapValue: { fields: isObject(a.json) && isObject(a.json.fields) ? a.json.fields : {} } }));
   const code = errorCode(a);
   if (a.status === 403) throw { kind: 'denied', code } satisfies ApiError;
   throw { kind: isClientError(a.status) ? 'failed' : 'network', code } satisfies ApiError;

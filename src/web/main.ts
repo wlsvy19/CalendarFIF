@@ -60,6 +60,9 @@ import { EMPTY_DAY } from '../core/types';
 import { FirestoreMonthStore } from '../sync/firestoreStore';
 import { Outbox } from '../sync/outbox';
 import { PENDING_GLOBAL, pendingTeller, widgetHold } from './widgetBridge';
+import { LookSync } from './look';
+import { firestoreLookRemote } from './lookStore';
+import type { SkinId } from './appearance';
 import { silenceSdkLogs } from './widgetLog';
 import { adoptWidgetLogin, loginIsDead, loginNoteText, LOGIN_NOTE_KEY, type LoginNote } from './widgetLogin';
 import { announceWidgetPage, recalledMonth, rememberMonth } from './widgetPages';
@@ -266,6 +269,10 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
   }
   // 웹앱의 설정(밝기, 색상, 달력과 메모의 표시). 이 기기의 브라우저에만 저장한다.
   let prefs: Prefs | undefined = DESKTOP ? undefined : loadPrefs(storage.store);
+  // 고른 테마를 서버로 나눈다(웹앱만): 홈 화면 앱, 위젯에서 연 달력, 위젯이 같은 테마를 쓴다(look.ts). 듣기는 달력을 올린 뒤에 시작한다.
+  const look = prefs
+    ? new LookSync({ remote: firestoreLookRemote(db, session.uid), storage: storage.store, uid: session.uid, now: () => Date.now(), skin: prefs.skin, show: (skin) => showSkin(skin) })
+    : null;
   const engine = new SyncEngine({ store: source, outbox, editedBy });
   // 위젯에서 연 달력: 지난번에 받은 달을 먼저 그린다(Scriptable의 웹 화면은 열 때마다 처음부터 불러와 첫 스냅숏까지 칸이 빈다: monthSeed.ts).
   // 처음 그린 때를 적어 둔다(위젯의 메뉴가 읽는다).
@@ -283,7 +290,7 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
   // 트랜잭션은 SDK의 로컬 캐시를 거치지 않으므로, 올린 값을 다음 스냅숏이 올 때까지 화면에 남긴다.
   const offCommit = engine.onCommit((monthId, changes) => store.noteCommitted(monthId, changes));
   // 위젯에서 연 화면: 아직 올리지 못한 편집을 위젯 스크립트가 읽어 가게 적어 둔다(widgetBridge.ts). 올리고 나면 빈 목록이 된다.
-  const widgetTeller = pendingTeller(session.uid);
+  const widgetTeller = pendingTeller(session.uid, () => look?.current());
   // 알림이나 카운트다운을 저장해 서버에 올리는 중이면 그동안은 적지 않는다(widgetBridge.ts의 widgetHold).
   const tellWidget = (): void => {
     rememberMonth(storage.store, store.current(), Date.now()); // 새로 뜰 달력이 이 달로 뜨게
@@ -339,10 +346,20 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
   };
   let settings: { destroy(): void; showPage?(page: SettingsPage): void; setManageUsers(onManage: (() => void) | undefined): void } | null = null;
   let passwordBusy = false;
+  // 설정에서 이번에 고른 테마를 서버에 올리는 일(고르지 않았으면 null)과, 설정이 열려 있는 동안 다른 곳에서 온 테마.
+  let skinSent: Promise<void> | null = null;
+  let heldSkin: SkinId | null = null;
   const closeSettings = (): void => {
     settings?.destroy();
     settings = null;
     interactivity.end('settings');
+    if (heldSkin) showSkin(heldSkin);
+    // 위젯에서 연 달력에서 테마를 골랐다: 알림을 저장했을 때처럼, 올라가면 저장이 있었다고 알리고 Close를 누르라는 말풍선을 띄운다.
+    if (skinSent && viaWidget()) {
+      eventHold.wait(skinSent);
+      closeHint?.show();
+    }
+    skinSent = null;
     if (passwordBusy) {
       passwordBusy = false;
       ctx.onRelease();
@@ -385,6 +402,20 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
   };
   // 웹앱 설정에서 고른 것은 바로 달력과 <html>에 반영하고 이 기기에 저장한다. 저장하지 못해도 열려 있는 동안은 그대로 쓴다.
   const changePrefs = (next: Prefs): void => {
+    if (look && prefs && next.skin !== prefs.skin) {
+      heldSkin = null; // 지금 고른 것이 나중이다
+      skinSent = look.pick(next.skin);
+      skinSent.catch(() => {}); // 올리지 못하면 이 기기에만 걸리고 다음에 열 때 다시 올린다
+      if (viaWidget()) tellWidget();
+    }
+    putPrefs(next);
+  };
+  // 다른 곳(홈 화면 앱, 위젯에서 연 달력)에서 고른 테마. 설정이 열려 있으면 닫힌 뒤에 건다(열린 설정은 여는 때의 값을 들고 있다).
+  const showSkin = (skin: SkinId): void => {
+    heldSkin = settings ? skin : null;
+    if (!settings && prefs && prefs.skin !== skin) putPrefs({ ...prefs, skin });
+  };
+  const putPrefs = (next: Prefs): void => {
     prefs = next;
     applyPrefs(document.documentElement, next);
     calendar.setAppearance(prefsAppearance(next), { memoSize: next.memoSize, lineSpacing: next.lineSpacing });
@@ -692,6 +723,7 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
     web: prefs ? { memoSize: prefs.memoSize, lineSpacing: prefs.lineSpacing } : undefined,
     desktop: DESKTOP ? { onDayMenu: openCellMenu, onOpenMenu: (at) => bridge?.showMenu(at) } : undefined,
   });
+  const stopLook = look ? look.start() : () => {};
   // 앱 메뉴의 명령으로 여는 설정은 열려 있던 편집 화면을 먼저 닫고, 닫으면 늘 달력으로 간다(앞 기록의 날짜 주소로 돌아가지 않는다).
   const openSettingsFromCommand = (page?: SettingsPage): void => {
     closeEditor();
@@ -790,6 +822,7 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
     holding: () => editor !== null || passwordBusy,
     destroy() {
       deskActions = null;
+      heldSkin = null;
       if (redrawHolidays === redraw) redrawHolidays = () => {};
       closeCellMenu();
       window.removeEventListener('hashchange', syncRoute);
@@ -802,6 +835,7 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
       alarmClock.stop();
       for (const b of banners) b.destroy(); // 내려간 화면 위에 알림 상자가 남지 않게 한다
       stopPush();
+      stopLook();
       stopUnlock();
       events.destroy();
       window.removeEventListener('storage', onStorage);

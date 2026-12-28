@@ -224,6 +224,22 @@ it('다른 계정의 events는 못 읽는다', async () => {
   await assertFails(getDoc(doc(otherDb(env), 'users/someone-else/data/events')));
 });
 
+const lookPath = `users/${OWNER}/data/look`;
+it('소유자는 고른 테마를 쓰고 읽는다. 모양이 다르거나 지우는 것은 안 된다', async () => {
+  const db = ownerDb(env);
+  await assertSucceeds(setDoc(doc(db, lookPath), { skin: 'sea', at: 1700000000000 }));
+  await assertSucceeds(setDoc(doc(db, lookPath), { skin: 'cyber', at: 1700000000001 }));
+  await assertSucceeds(getDoc(doc(db, lookPath)));
+  for (const bad of [{ skin: 'sea' }, { at: 1 }, { skin: 'sea', at: 'now' }, { skin: 5, at: 1 }, { skin: '', at: 1 }, { skin: 'x'.repeat(21), at: 1 }, { skin: 'sea', at: 1, more: 1 }]) await assertFails(setDoc(doc(db, lookPath), bad));
+  await assertFails(deleteDoc(doc(db, lookPath)));
+});
+it('다른 계정과 중지된 사용자는 고른 테마를 읽고 쓰지 못한다', async () => {
+  await seedDocs(env, { [lookPath]: { skin: 'sea', at: 1 }, 'access/off-uid': grant('off@example.com', { disabled: true }) });
+  await assertFails(getDoc(doc(otherDb(env), lookPath)));
+  await assertFails(setDoc(doc(otherDb(env), lookPath), { skin: 'city', at: 2 }));
+  await assertFails(getDoc(doc(anonDb(env), lookPath)));
+});
+
 const pushPath = `users/${OWNER}/data/push`;
 const device = { token: 'fcm-token-example', label: '아이폰', at: 1 };
 it('소유자는 push 문서에 기기와 시험 요청을 쓰고 읽고 지운다', async () => {

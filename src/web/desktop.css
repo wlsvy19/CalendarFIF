@@ -155,6 +155,8 @@
 :root.desk[data-skin="city3d"] .calendar .cell:not(.today) {
   box-shadow: inset 0 0 0 1px var(--skin-line), inset 0 1px 0 rgba(255, 238, 220, 0.4), inset 0 -3px 0 rgba(8, 5, 24, 0.42), 0 3px 5px rgba(8, 5, 24, 0.5);
 }
+/* 사이버펑크의 칸: 청록 선에 아래만 분홍 네온이 켜진다. */
+:root.desk[data-skin="cyber"] .calendar .cell:not(.today) { box-shadow: inset 0 0 0 1px var(--skin-line), inset 0 -2px 0 rgba(255, 63, 164, 0.55); }
 :root.desk[data-skin] .calendar .cell.today .num { padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--desk-today) 26%, transparent); }
 /* 밝은 테마(한지, 바다)의 오늘: 어두운 바깥 선과 진한 물이 밝은 종이에서는 얼룩처럼 보여 옅게 한다. 3px 테두리는 그대로다. */
 :root.desk:is([data-skin="paper"], [data-skin="sea"]) .calendar .cell.today {

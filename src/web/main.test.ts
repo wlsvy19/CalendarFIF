@@ -95,6 +95,14 @@ vi.mock('./push', async (importOriginal) => ({
   firestorePushRemote: () => ({ watch: () => () => {}, saveDevice: async () => {}, removeDevice: async () => {} }),
   browserPushPlatform: () => ({ supported: false, standalone: false, ios: false, permission: () => 'default', requestPermission: async () => 'default', token: async () => '', dropToken: async () => {} }),
 }));
+// 고른 테마의 문서: 시험이 직접 보내고, 올린 것을 적어 둔다.
+const lookDoc: { emit?: (look: import('./look').Look | 'none') => void; saved: import('./look').Look[] } = { saved: [] };
+vi.mock('./lookStore', () => ({
+  firestoreLookRemote: () => ({
+    watch: (onLook: typeof lookDoc.emit) => { lookDoc.emit = onLook; return () => { lookDoc.emit = undefined; }; },
+    save: async (look: import('./look').Look) => { lookDoc.saved.push(look); },
+  }),
+}));
 vi.mock('./holidayFeed', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./holidayFeed')>()),
   startHolidayFeed: (deps: import('./holidayFeed').HolidayFeedDeps) => {
@@ -830,6 +838,61 @@ it('웹앱: 위젯이 붙인 via와 t를 주소에서 지우고 위젯에서 연
   } finally {
     sessionStorage.removeItem('calfif.via');
     delete (window as unknown as Record<string, unknown>).__calfifPending;
+    history.replaceState(null, '', before);
+  }
+});
+
+const pickSkin = (root: HTMLElement, id: string): void => root.querySelector<HTMLButtonElement>(`.settings .skin-card[data-value="${id}"]`)!.click();
+
+it('웹앱: 다른 곳에서 고른 테마를 걸고, 설정이 열려 있으면 닫힌 뒤에 건다. 여기서 고른 것은 올린다', async () => {
+  lookDoc.saved = [];
+  localStorage.removeItem('calfif.prefs');
+  const shown = () => document.documentElement.dataset.skin ?? '';
+  try {
+    const { root } = await startWeb('look-share');
+    access.emit!(server(accessDoc()));
+    lookDoc.emit!({ skin: 'sea', at: 500 });
+    expect([shown(), JSON.parse(localStorage.getItem('calfif.prefs')!).skin]).toEqual(['sea', 'sea']);
+    location.hash = 'settings';
+    await vi.waitFor(() => expect(root.querySelector('.settings')).not.toBeNull());
+    lookDoc.emit!({ skin: 'forest', at: 600 });
+    expect(shown()).toBe('sea');
+    location.hash = '';
+    await vi.waitFor(() => expect(root.querySelector('.settings')).toBeNull());
+    expect(shown()).toBe('forest');
+    location.hash = 'settings';
+    await vi.waitFor(() => expect(root.querySelector('.settings')).not.toBeNull());
+    lookDoc.emit!({ skin: 'night', at: 700 });
+    pickSkin(root, 'cyber'); // 열려 있는 동안 온 것보다 지금 고른 것이 나중이다
+    expect([shown(), lookDoc.saved.map((l) => l.skin)]).toEqual(['cyber', ['cyber']]);
+    location.hash = '';
+    await vi.waitFor(() => expect(root.querySelector('.settings')).toBeNull());
+    expect(shown()).toBe('cyber');
+  } finally {
+    localStorage.removeItem('calfif.prefs');
+    delete document.documentElement.dataset.skin;
+  }
+});
+
+it('웹앱: 위젯에서 연 화면에서 테마를 고르면 위젯에 바로 넘기고, 설정을 닫으면 Close를 누르라는 말풍선을 띄운다', async () => {
+  const before = location.pathname + location.search + location.hash;
+  history.replaceState(null, '', '/?via=widget');
+  try {
+    const { root } = await startWeb('look-widget');
+    access.emit!(server(accessDoc()));
+    location.hash = 'settings';
+    await vi.waitFor(() => expect(root.querySelector('.settings')).not.toBeNull());
+    pickSkin(root, 'space');
+    expect(JSON.parse(String((window as unknown as Record<string, unknown>).__calfifPending)).look).toMatchObject({ skin: 'space' });
+    const hint = root.querySelector<HTMLElement>('.close-hint')!;
+    expect(hint.hidden).toBe(true);
+    location.hash = '';
+    await vi.waitFor(() => expect(hint.hidden).toBe(false));
+  } finally {
+    sessionStorage.removeItem('calfif.via');
+    localStorage.removeItem('calfif.prefs');
+    delete (window as unknown as Record<string, unknown>).__calfifPending;
+    delete document.documentElement.dataset.skin;
     history.replaceState(null, '', before);
   }
 });

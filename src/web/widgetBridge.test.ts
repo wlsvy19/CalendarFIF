@@ -146,3 +146,15 @@ it('두 번 잇달아 저장하면 둘 다 끝날 때까지 미룬다', async ()
   await settle();
   expect([hold.held(), log]).toEqual([false, ['셈', '건너뜀', '셈', '알림']]);
 });
+
+it('이 화면에서 고른 테마를 함께 적는다(고른 적이 있을 때만). 테마가 바뀐 것은 저장의 수(n)로 세지 않는다', () => {
+  let look: { skin: 'default' | 'sea'; at: number } = { skin: 'default', at: 0 };
+  const teller = pendingTeller('owner-test-uid', () => look);
+  const before = teller.text([], () => day(''));
+  expect(JSON.parse(before)).toEqual({ v: 1, uid: 'owner-test-uid', n: 1, edits: [] });
+  look = { skin: 'sea', at: 500 };
+  const after = teller.text([], () => day(''));
+  expect(JSON.parse(after)).toEqual({ v: 1, uid: 'owner-test-uid', n: 1, edits: [], look: { skin: 'sea', at: 500 } });
+  expect(parsePendingMessage(after)).toEqual({ uid: 'owner-test-uid', edits: [], look: { skin: 'sea', at: 500 } });
+  expect(parsePendingMessage(before)).toEqual({ uid: 'owner-test-uid', edits: [] });
+});

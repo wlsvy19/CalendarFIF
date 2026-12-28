@@ -6,6 +6,7 @@
  */
 import { isColor } from '../core/color';
 import type { DayValue } from '../core/types';
+import { parseLook, type Look } from '../web/look';
 
 /** 웹 화면이 window에 적어 두는 이름. src/web/widgetBridge.ts의 PENDING_GLOBAL과 같아야 한다. */
 export const PENDING_GLOBAL = '__calfifPending';
@@ -71,7 +72,7 @@ function editsOf(v: unknown): PendingDay[] | null {
 }
 
 /** 웹 화면이 적어 둔 글을 읽는다. 모양이 다르면 null(그때는 보관 파일을 건드리지 않는다). */
-export function parsePendingMessage(text: string): { uid: string; edits: PendingDay[] } | null {
+export function parsePendingMessage(text: string): { uid: string; edits: PendingDay[]; look?: Look } | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -80,7 +81,8 @@ export function parsePendingMessage(text: string): { uid: string; edits: Pending
   }
   if (!isObject(parsed) || parsed.v !== 1 || typeof parsed.uid !== 'string' || parsed.uid === '') return null;
   const edits = editsOf(parsed.edits);
-  return edits ? { uid: parsed.uid, edits } : null;
+  const look = parseLook(parsed.look);
+  return edits ? { uid: parsed.uid, edits, ...(look ? { look } : {}) } : null;
 }
 
 /** 웹 화면이 적어 둔 글의 n(편집 목록이 달라질 때마다 는다. src/web/widgetBridge.ts의 pendingTeller). 없으면 0(0.9.12까지의 웹앱). */

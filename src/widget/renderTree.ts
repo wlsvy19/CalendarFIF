@@ -4,8 +4,11 @@ import type { Theme } from './theme';
 import type { Dyn, Node, Tree } from './tree';
 
 /** 색 한 쌍을 Scriptable의 색으로. 밝기를 정해 주면 그쪽 색, 아니면 화면 밝기를 스스로 따르는 색. */
-const colorOf = (host: Host, d: Dyn, force: Theme | undefined): unknown =>
-  force ? new host.Color(d[force]) : host.Color.dynamic(new host.Color(d.light), new host.Color(d.dark));
+const colorOf = (host: Host, d: Dyn, force: Theme | undefined): unknown => {
+  const of = (hex: string): unknown => (d.alpha === undefined ? new host.Color(hex) : new host.Color(hex, d.alpha));
+  if (force) return of(d[force]);
+  return d.light === d.dark ? of(d.light) : host.Color.dynamic(of(d.light), of(d.dark)); // 테마의 색은 밝기를 따르지 않는다
+};
 
 // Scriptable의 전역 SFSymbol. 붙여 넣은 스크립트가 넘기는 이름에 없어서(0.9.0에서 굳었다) 전역에서 직접 가져온다. Scriptable 밖에는 없다.
 declare const SFSymbol: unknown;
@@ -89,12 +92,13 @@ function addNodes(host: Host, parent: WidgetContainerLike, nodes: Node[], force:
   }
 }
 
-/** 나무를 Scriptable의 위젯으로 만든다. force를 주면 색을 그 밝기로 고정한다. */
-export function renderTree(host: Host, tree: Tree, appUrl: string, now: Date, force?: Theme): ListWidgetLike {
+/** 나무를 Scriptable의 위젯으로 만든다. force를 주면 색을 그 밝기로 고정한다. art: 뒤에 깔 그림(테마의 그림, skinArt.ts). */
+export function renderTree(host: Host, tree: Tree, appUrl: string, now: Date, force?: Theme, art?: unknown): ListWidgetLike {
   const w = new host.ListWidget();
   w.setPadding(...tree.padding);
   w.spacing = tree.spacing;
   w.backgroundColor = colorOf(host, tree.background, force);
+  if (art) w.backgroundImage = art;
   addNodes(host, w, tree.children, force);
   w.url = appUrl;
   w.refreshAfterDate = refreshAt(now);

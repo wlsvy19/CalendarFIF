@@ -104,6 +104,10 @@ export function makeFakeHost(opts: FakeOptions = {}): FakeHost {
     timeoutInterval = 60;
     response: { statusCode?: number } | null = null;
     constructor(public url: string) {}
+    /** Scriptable의 Data를 흉내 낸 것. 파일로 쓰면 글로 남는다. */
+    async load(): Promise<unknown> {
+      return { data: await this.loadString() };
+    }
     async loadJSON(): Promise<unknown> {
       return JSON.parse(await this.loadString()) as unknown;
     }
@@ -309,6 +313,9 @@ export function makeFakeHost(opts: FakeOptions = {}): FakeHost {
     },
     writeString: (p: string, t: string) => { state.files.set(p, t); },
     remove: (p: string) => { state.files.delete(p); },
+    write: (p: string, d: unknown) => { state.files.set(p, (d as { data: string }).data); },
+    // 'JPEG'로 시작하는 글만 그림으로 읽힌다(그림이 아닌 파일을 읽으면 Scriptable은 null을 준다).
+    readImage: (p: string) => { const v = state.files.get(p); return v?.startsWith('JPEG') ? { image: v } : null; },
   };
 
   return {
