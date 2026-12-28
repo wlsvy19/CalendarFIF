@@ -2,7 +2,7 @@
  * 테마: PC 앱과 웹앱(폰)이 같이 쓰는 값과 설정의 카드, 그리고 폰과 웹 화면에 입히는 규칙. PC 앱에 입히는 규칙은 desktop.css에 있다.
  * 글자와 칸의 색은 skins.ts가 --desk-*로 준다. 기본값에는 data-skin이 없어 아래 규칙이 걸리지 않는다. .skin-shot은 설정 카드에 든 작은 달력이다.
  */
-.skin-shot { --skin-radius: 4px; --skin-line: transparent; --skin-bar: transparent; --skin-art: none; --skin-art-h: 50%; --skin-sky: none; }
+.skin-shot { --skin-radius: 4px; --skin-line: transparent; --skin-bar: transparent; --skin-art: none; --skin-art-h: 50%; --skin-sky: none; --skin-pos: initial; --skin-size: initial; --skin-rep: initial; }
 :root[data-skin="paper"],
 .skin-shot[data-skin="paper"] { --skin-radius: 10px; --skin-line: rgba(90, 74, 44, 0.24); --skin-bar: var(--desk-cell-bg); }
 :root[data-skin="night"],
@@ -26,19 +26,116 @@
 :root[data-skin="cyber"],
 .skin-shot[data-skin="cyber"] {
   --skin-radius: 2px; --skin-line: rgba(80, 226, 245, 0.28); --skin-bar: var(--desk-cell-bg);
-  --skin-art: url('./assets/skin-cyber-wide.webp'); --skin-art-h: 100%;
+  --skin-art: url('./assets/skin-cyber-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
   --skin-sky: linear-gradient(to top, rgba(20, 10, 38, 0.92) 6%, rgba(120, 34, 110, 0.88) 34%, rgba(52, 22, 92, 0.84) 62%, rgba(10, 9, 32, 0.84) 100%);
 }
 :root[data-skin="skyline"],
 .skin-shot[data-skin="skyline"] {
   --skin-radius: 4px; --skin-line: rgba(160, 188, 255, 0.26); --skin-bar: var(--desk-cell-bg);
-  --skin-art: url('./assets/skin-skyline-wide.webp'); --skin-art-h: 100%;
+  --skin-art: url('./assets/skin-skyline-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
   --skin-sky: linear-gradient(to top, rgba(10, 12, 28, 0.92) 10%, rgba(38, 44, 92, 0.86) 55%, rgba(12, 16, 40, 0.86) 100%);
 }
-/* 사진 테마(도시 야경, 사이버펑크): 하늘 위에 사진 한 장을 꽉 채운다. 하늘은 사진이 오기 전에만 보인다. 카드는 작은 사진을 쓴다. */
+:root[data-skin="wave"],
+.skin-shot[data-skin="wave"] {
+  --skin-radius: 10px; --skin-line: rgba(150, 230, 240, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-wave-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(20, 60, 72, 0.92), rgba(24, 116, 130, 0.92) 50%, rgba(8, 62, 76, 0.92) 100%);
+}
+:root[data-skin="dusk"],
+.skin-shot[data-skin="dusk"] {
+  --skin-radius: 9px; --skin-line: rgba(255, 196, 214, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-dusk-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(92, 66, 118, 0.92), rgba(170, 96, 128, 0.92) 50%, rgba(58, 82, 128, 0.92) 100%);
+}
+:root[data-skin="reef"],
+.skin-shot[data-skin="reef"] {
+  --skin-radius: 12px; --skin-line: rgba(140, 222, 238, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-reef-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(74, 78, 62, 0.92), rgba(10, 84, 112, 0.92) 50%, rgba(18, 104, 128, 0.92) 100%);
+}
+:root[data-skin="mist"],
+.skin-shot[data-skin="mist"] {
+  --skin-radius: 6px; --skin-line: rgba(210, 226, 212, 0.22); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-mist-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(16, 22, 18, 0.92), rgba(70, 78, 70, 0.92) 50%, rgba(112, 116, 110, 0.92) 100%);
+}
+:root[data-skin="lake"],
+.skin-shot[data-skin="lake"] {
+  --skin-radius: 8px; --skin-line: rgba(168, 214, 245, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-lake-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(14, 78, 98, 0.92), rgba(64, 108, 124, 0.92) 50%, rgba(70, 112, 146, 0.92) 100%);
+}
+:root[data-skin="alps"],
+.skin-shot[data-skin="alps"] {
+  --skin-radius: 8px; --skin-line: rgba(184, 200, 255, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-alps-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(48, 74, 130, 0.92), rgba(82, 106, 160, 0.92) 50%, rgba(92, 98, 164, 0.92) 100%);
+}
+:root[data-skin="galaxy"],
+.skin-shot[data-skin="galaxy"] {
+  --skin-radius: 6px; --skin-line: rgba(178, 190, 255, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-galaxy-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(18, 20, 30, 0.92), rgba(92, 62, 96, 0.92) 50%, rgba(12, 22, 48, 0.92) 100%);
+}
+:root[data-skin="aurora"],
+.skin-shot[data-skin="aurora"] {
+  --skin-radius: 8px; --skin-line: rgba(150, 240, 196, 0.22); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-aurora-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(8, 14, 16, 0.92), rgba(52, 108, 84, 0.92) 50%, rgba(46, 22, 52, 0.92) 100%);
+}
+:root[data-skin="nebula"],
+.skin-shot[data-skin="nebula"] {
+  --skin-radius: 6px; --skin-line: rgba(140, 214, 240, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-nebula-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(46, 28, 26, 0.92), rgba(20, 70, 104, 0.92) 50%, rgba(28, 30, 56, 0.92) 100%);
+}
+:root[data-skin="clouds"],
+.skin-shot[data-skin="clouds"] {
+  --skin-radius: 14px; --skin-line: rgba(255, 200, 224, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-clouds-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(168, 104, 126, 0.92), rgba(112, 82, 130, 0.92) 50%, rgba(74, 62, 124, 0.92) 100%);
+}
+:root[data-skin="blossom"],
+.skin-shot[data-skin="blossom"] {
+  --skin-radius: 12px; --skin-line: rgba(140, 50, 84, 0.2); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-blossom-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(246, 196, 204, 0.92), rgba(250, 214, 220, 0.92) 50%, rgba(206, 232, 244, 0.92) 100%);
+}
+:root[data-skin="beach"],
+.skin-shot[data-skin="beach"] {
+  --skin-radius: 12px; --skin-line: rgba(20, 80, 92, 0.2); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-beach-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(240, 212, 194, 0.92), rgba(150, 214, 210, 0.92) 50%, rgba(214, 226, 222, 0.92) 100%);
+}
+:root[data-skin="maple"],
+.skin-shot[data-skin="maple"] {
+  --skin-radius: 5px; --skin-line: rgba(255, 206, 160, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-maple-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(108, 78, 72, 0.92), rgba(128, 40, 30, 0.92) 50%, rgba(96, 44, 28, 0.92) 100%);
+}
+:root[data-skin="snow"],
+.skin-shot[data-skin="snow"] {
+  --skin-radius: 6px; --skin-line: rgba(190, 226, 238, 0.24); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-snow-wide.webp'); --skin-pos: center; --skin-size: cover; --skin-rep: no-repeat;
+  --skin-sky: linear-gradient(to top, rgba(88, 122, 134, 0.92), rgba(58, 88, 98, 0.92) 50%, rgba(34, 58, 68, 0.92) 100%);
+}
+/* 사진 테마는 하늘 위에 사진 한 장을 꽉 채운다(--skin-pos, --skin-size, --skin-rep). 하늘은 사진이 오기 전에만 보인다. 카드는 작은 사진을 쓴다. */
 .skin-shot[data-skin="skyline"] { --skin-art: url('./assets/skin-skyline-card.webp'); }
 .skin-shot[data-skin="cyber"] { --skin-art: url('./assets/skin-cyber-card.webp'); }
-.skin-shot:is([data-skin="cyber"], [data-skin="skyline"]) { background: var(--skin-art) center / cover no-repeat, var(--skin-sky); }
+.skin-shot[data-skin="wave"] { --skin-art: url('./assets/skin-wave-card.webp'); }
+.skin-shot[data-skin="dusk"] { --skin-art: url('./assets/skin-dusk-card.webp'); }
+.skin-shot[data-skin="reef"] { --skin-art: url('./assets/skin-reef-card.webp'); }
+.skin-shot[data-skin="mist"] { --skin-art: url('./assets/skin-mist-card.webp'); }
+.skin-shot[data-skin="lake"] { --skin-art: url('./assets/skin-lake-card.webp'); }
+.skin-shot[data-skin="alps"] { --skin-art: url('./assets/skin-alps-card.webp'); }
+.skin-shot[data-skin="galaxy"] { --skin-art: url('./assets/skin-galaxy-card.webp'); }
+.skin-shot[data-skin="aurora"] { --skin-art: url('./assets/skin-aurora-card.webp'); }
+.skin-shot[data-skin="nebula"] { --skin-art: url('./assets/skin-nebula-card.webp'); }
+.skin-shot[data-skin="clouds"] { --skin-art: url('./assets/skin-clouds-card.webp'); }
+.skin-shot[data-skin="blossom"] { --skin-art: url('./assets/skin-blossom-card.webp'); }
+.skin-shot[data-skin="beach"] { --skin-art: url('./assets/skin-beach-card.webp'); }
+.skin-shot[data-skin="maple"] { --skin-art: url('./assets/skin-maple-card.webp'); }
+.skin-shot[data-skin="snow"] { --skin-art: url('./assets/skin-snow-card.webp'); }
 :root[data-skin="sea"],
 .skin-shot[data-skin="sea"] {
   --skin-radius: 12px; --skin-line: rgba(16, 74, 98, 0.18); --skin-bar: var(--desk-cell-bg);
@@ -60,6 +157,12 @@
 
 /* 설정의 테마 카드 */
 .skin-cards { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.skin-card[hidden] { display: none; }
+/* 테마 카테고리: 고른 것의 카드만 보인다(ui/skinCats.ts). */
+.skin-cats { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.skin-cat { padding: 6px 12px; border: 1px solid var(--hairline); border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 1.3; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.skin-cat[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.skin-cat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .skin-card { position: relative; display: grid; align-content: start; gap: 1px; padding: 6px 6px 8px; border: 1px solid var(--hairline); border-radius: 12px; cursor: pointer; }
 @media (hover: hover) { .skin-card:hover { background: var(--surface-2); } }
 .skin-card:has(input:checked), .skin-card[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -77,7 +180,7 @@
   border-radius: 8px;
   overflow: hidden;
   background:
-    var(--skin-art) 0 100% / auto min(100%, var(--skin-art-h) * 1.4) repeat-x,
+    var(--skin-art) var(--skin-pos, 0 100%) / var(--skin-size, auto min(100%, var(--skin-art-h) * 1.4)) var(--skin-rep, repeat-x),
     var(--skin-sky),
     linear-gradient(150deg, #7fa8b8 0%, #3f6f86 45%, #26485a 100%);
   font-size: 8px;
@@ -100,13 +203,27 @@
 /* ---- 폰과 웹 화면(2026-12-28 사용자: "모바일 에도 오늘만든 테마들 적용 해보고 싶어"). 색 이름만 테마의 것으로 바꿔 끼우고 배치는 그대로 둔다. ---- */
 /* --skin-base: 반투명한 하늘 뒤의 바탕(PC 앱에서는 바탕화면이 비치는 자리), --skin-sat: 토요일, --skin-day: 고른 배경색을 칸 색에 섞는 정도, --skin-x: 그림에서 보일 가로 자리 */
 :root:not(.desk)[data-skin] { --skin-base: #10131f; --skin-sat: #c4daff; --skin-day: 38%; --skin-x: 0%; }
-:root:not(.desk):is([data-skin="paper"], [data-skin="sea"]) { --skin-base: #ffffff; --skin-sat: #1d3f8c; --skin-day: 40%; }
+:root:not(.desk):is([data-skin="paper"], [data-skin="sea"], [data-skin="blossom"], [data-skin="beach"]) { --skin-base: #ffffff; --skin-sat: #1d3f8c; --skin-day: 40%; }
 :root:not(.desk)[data-skin="city"] { --skin-x: 14%; }
 :root:not(.desk)[data-skin="city3d"] { --skin-x: 30%; }
 /* 세로로 긴 화면(폰)에서는 세로로 자른 사진을 쓴다. */
 @media (max-aspect-ratio: 1/1) {
   :root:not(.desk)[data-skin="skyline"] { --skin-art: url('./assets/skin-skyline-tall.webp'); }
   :root:not(.desk)[data-skin="cyber"] { --skin-art: url('./assets/skin-cyber-tall.webp'); }
+  :root:not(.desk)[data-skin="wave"] { --skin-art: url('./assets/skin-wave-tall.webp'); }
+  :root:not(.desk)[data-skin="dusk"] { --skin-art: url('./assets/skin-dusk-tall.webp'); }
+  :root:not(.desk)[data-skin="reef"] { --skin-art: url('./assets/skin-reef-tall.webp'); }
+  :root:not(.desk)[data-skin="mist"] { --skin-art: url('./assets/skin-mist-tall.webp'); }
+  :root:not(.desk)[data-skin="lake"] { --skin-art: url('./assets/skin-lake-tall.webp'); }
+  :root:not(.desk)[data-skin="alps"] { --skin-art: url('./assets/skin-alps-tall.webp'); }
+  :root:not(.desk)[data-skin="galaxy"] { --skin-art: url('./assets/skin-galaxy-tall.webp'); }
+  :root:not(.desk)[data-skin="aurora"] { --skin-art: url('./assets/skin-aurora-tall.webp'); }
+  :root:not(.desk)[data-skin="nebula"] { --skin-art: url('./assets/skin-nebula-tall.webp'); }
+  :root:not(.desk)[data-skin="clouds"] { --skin-art: url('./assets/skin-clouds-tall.webp'); }
+  :root:not(.desk)[data-skin="blossom"] { --skin-art: url('./assets/skin-blossom-tall.webp'); }
+  :root:not(.desk)[data-skin="beach"] { --skin-art: url('./assets/skin-beach-tall.webp'); }
+  :root:not(.desk)[data-skin="maple"] { --skin-art: url('./assets/skin-maple-tall.webp'); }
+  :root:not(.desk)[data-skin="snow"] { --skin-art: url('./assets/skin-snow-tall.webp'); }
 }
 :root:not(.desk)[data-skin="sea"] { --skin-x: 44%; }
 :root:not(.desk)[data-skin="forest"] { --skin-x: 56%; }
@@ -135,10 +252,9 @@
   left: calc(-1 * env(safe-area-inset-left, 0px));
   right: calc(-1 * env(safe-area-inset-right, 0px));
   pointer-events: none;
-  background: var(--skin-art, none) var(--skin-x) 100% / auto var(--skin-art-h, 50%) repeat-x, var(--skin-sky, none);
+  background: var(--skin-art, none) var(--skin-pos, var(--skin-x) 100%) / var(--skin-size, auto var(--skin-art-h, 50%)) var(--skin-rep, repeat-x), var(--skin-sky, none);
   will-change: transform;
 }
-:root:not(.desk):is([data-skin="cyber"], [data-skin="skyline"]) .calendar::before { background: var(--skin-art) center / cover no-repeat, var(--skin-sky); }
 :root:not(.desk)[data-skin] .calendar .app-head {
   margin-bottom: 3px;
   padding-top: 7px;
@@ -160,6 +276,9 @@
 /* 웹앱 설정의 카드: 폭이 좁아 설명은 빼고 이름만 둔다. 기본값 카드는 지금 화면의 색으로 그린다. */
 .prefs .skin-card { font: inherit; font-size: 13px; color: inherit; text-align: center; background: none; -webkit-tap-highlight-color: transparent; }
 .prefs .skin-note { display: none; }
+/* 폰에서는 카테고리 여섯이 한 줄에 들어가게 폭을 나눠 갖는다. */
+.prefs .skin-cats { flex: none; gap: 4px; }
+.prefs .skin-cat { flex: 1 1 auto; padding: 8px 4px; white-space: nowrap; }
 .prefs .skin-shot { text-align: left; }
 .prefs .skin-shot[data-skin="default"] {
   --desk-cell-bg: var(--surface); --desk-rest-bg: var(--surface); --desk-cal-ink: var(--ink); --desk-memo-ink: var(--ink);

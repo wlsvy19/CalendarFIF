@@ -15,8 +15,8 @@
       try {
         var prefs = JSON.parse(localStorage.getItem('calfif.prefs') || '{}');
         var theme = prefs.theme;
-        if (/^(paper|night|city|city3d|skyline|cyber|sea|forest|space)$/.test(prefs.skin)) {
-          theme = /^(paper|sea)$/.test(prefs.skin) ? 'light' : 'dark';
+        if (/^(paper|night|city|city3d|skyline|cyber|sea|wave|dusk|reef|forest|mist|lake|alps|space|galaxy|aurora|nebula|clouds|blossom|beach|maple|snow)$/.test(prefs.skin)) {
+          theme = /^(paper|sea|blossom|beach)$/.test(prefs.skin) ? 'light' : 'dark';
           document.documentElement.setAttribute('data-skin', prefs.skin);
         }
         if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-theme', theme);

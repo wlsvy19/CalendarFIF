@@ -129,10 +129,8 @@
  * 테마(설정 → 테마, 2026-12-28 사용자: DesktopCal처럼 테마를 고르게). 색은 skins.ts가 --desk-*로 주고, 테마마다 다른 값(모서리, 선, 하늘, 그림)과 설정의 카드는
  * 웹앱과 같이 쓰는 skins.css에 있다. 여기에는 그 값을 PC 앱의 달력에 입히는 규칙만 있다. 기본값에는 data-skin이 없어 하나도 걸리지 않는다.
  */
-:root.desk[data-skin] .calendar { background: var(--skin-art, none) 0 100% / auto var(--skin-art-h, 50%) repeat-x content-box, var(--skin-sky, none) content-box; }
+:root.desk[data-skin] .calendar { background: var(--skin-art, none) var(--skin-pos, 0 100%) / var(--skin-size, auto var(--skin-art-h, 50%)) var(--skin-rep, repeat-x) content-box, var(--skin-sky, none) content-box; }
 
-/* 사진 테마: 이어 붙이지 않고 한 장을 꽉 채운다. */
-:root.desk:is([data-skin="cyber"], [data-skin="skyline"]) .calendar { background: var(--skin-art) center / cover no-repeat content-box, var(--skin-sky) content-box; }
 
 /* 머리, 요일 줄, 주 번호, 카운트다운도 칸과 같은 바탕에 둔다. 바탕화면 그림 위에 바로 쓰면 한지의 먹 글씨가 어두운 그림에서 안 보인다. */
 :root.desk[data-skin] .calendar .app-head {
@@ -162,13 +160,13 @@
 :root.desk[data-skin="cyber"] .calendar .cell:not(.today) { box-shadow: inset 0 0 0 1px var(--skin-line), inset 0 -2px 0 rgba(255, 63, 164, 0.55); }
 :root.desk[data-skin] .calendar .cell.today .num { padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--desk-today) 26%, transparent); }
 /* 밝은 테마(한지, 바다)의 오늘: 어두운 바깥 선과 진한 물이 밝은 종이에서는 얼룩처럼 보여 옅게 한다. 3px 테두리는 그대로다. */
-:root.desk:is([data-skin="paper"], [data-skin="sea"]) .calendar .cell.today {
+:root.desk:is([data-skin="paper"], [data-skin="sea"], [data-skin="blossom"], [data-skin="beach"]) .calendar .cell.today {
   box-shadow: inset 0 0 0 3px var(--desk-today), 0 0 10px 0 color-mix(in srgb, var(--desk-today) 45%, transparent);
   background-image: linear-gradient(color-mix(in srgb, var(--desk-today) 7%, transparent), color-mix(in srgb, var(--desk-today) 7%, transparent));
 }
 /* 날짜에 고른 배경색: 색조는 두고 밝기만 테마에 맞춘다. 그대로 깔면 밝은 테마(한지, 바다)의 먹 글씨가 검정과 남색 위에서, 어두운 테마의 흰 글씨가 노랑 위에서 안 보인다. */
 :root.desk[data-skin] .calendar .cell[data-color] { background-color: oklch(from var(--day-color) min(l, 0.38) min(c, 0.1) h / max(var(--desk-day-pct), 88%)); }
-:root.desk:is([data-skin="paper"], [data-skin="sea"]) .calendar .cell[data-color] { background-color: oklch(from var(--day-color) max(l, 0.87) min(c, 0.11) h / max(var(--desk-day-pct), 88%)); }
+:root.desk:is([data-skin="paper"], [data-skin="sea"], [data-skin="blossom"], [data-skin="beach"]) .calendar .cell[data-color] { background-color: oklch(from var(--day-color) max(l, 0.87) min(c, 0.11) h / max(var(--desk-day-pct), 88%)); }
 
 :root.desk.content-hidden .memo { visibility: hidden; }
 

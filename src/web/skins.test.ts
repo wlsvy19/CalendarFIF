@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PALETTE } from '../core/color';
-import { applyDeskTheme, DEFAULT_APPEARANCE, parseAppearance, type Appearance } from './appearance';
+import { applyDeskTheme, DEFAULT_APPEARANCE, parseAppearance, SKIN_IDS, type Appearance } from './appearance';
 import { applyPrefs, DEFAULT_PREFS } from './prefs';
-import { applySkin, SKINS } from './skins';
+import { applySkin, SKIN_CATS, SKINS } from './skins';
 
 const mine: Appearance = {
   ...DEFAULT_APPEARANCE, calendarBg: '', restBg: '123456', todayBorder: 'ABCDEF', transparency: 35, shadow: false, cellGap: 7, lunar: true,
@@ -13,8 +13,11 @@ const mine: Appearance = {
 };
 
 describe('테마 고르기', () => {
-  it('기본값 하나와 테마 일곱이 있다', () => {
-    expect(SKINS.map((s) => [s.id, s.label])).toEqual([['default', '기본값'], ['paper', '한지'], ['night', '밤하늘'], ['city', '도시 2D'], ['city3d', '도시 3D'], ['skyline', '도시 야경'], ['cyber', '사이버펑크'], ['sea', '바다'], ['forest', '숲'], ['space', '우주']]);
+  it('모든 테마가 카테고리 하나에 한 번씩, 같은 차례로 들어 있고 이름이 겹치지 않는다', () => {
+    expect(SKINS.map((s) => s.id)).toEqual([...SKIN_IDS]);
+    expect(SKIN_CATS.flatMap((c) => c.ids)).toEqual([...SKIN_IDS]);
+    expect(SKIN_CATS.map((c) => c.label)).toEqual(['기본', '도시', '바다', '숲과 산', '하늘과 우주', '계절']);
+    expect(new Set(SKINS.map((s) => s.label)).size).toBe(SKINS.length);
   });
   it('테마는 색과 투명도와 그림자만 바꾸고 글자 크기와 배치는 그대로 둔다', () => {
     const a = applySkin(mine, 'paper');
@@ -27,7 +30,7 @@ describe('테마 고르기', () => {
     expect(applySkin(applySkin(mine, 'paper'), 'default')).toEqual(mine);
     expect(applySkin(SKINS.reduce((a, s) => applySkin(a, s.id), applySkin(mine, 'paper')), 'default')).toEqual(mine);
     const through = SKINS.filter((s) => s.colors).reduce((a, s) => applySkin(a, s.id), mine);
-    expect([through.skin, applySkin(through, 'default')]).toEqual(['space', mine]);
+    expect([through.skin, applySkin(through, 'default')]).toEqual(['snow', mine]);
   });
   it('테마를 쓰는 동안 바꾼 글자 크기와 배치는 기본값으로 가도 남고, 고친 색은 버린다', () => {
     const tweaked: Appearance = { ...applySkin(mine, 'night'), todayBorder: '00FF00', cellGap: 2, memoFont: { color: '111111', size: 12 } };
@@ -88,7 +91,7 @@ function scene(id: string): { sky: number[][]; art: { color: number[]; dot: bool
   const block = css.match(new RegExp(`\\.skin-shot\\[data-skin="${id}"\\] \\{([^}]*)\\}`))?.[1] ?? '';
   const sky = [...(block.match(/--skin-sky:([^;]+);/)?.[1] ?? '').matchAll(/rgba\(([^)]+)\)/g)].map((m) => m[1].split(',').map(Number));
   const file = block.match(/--skin-art: url\('([^']+)'\)/)?.[1];
-  // 사진은 글자 크기의 칸으로 나눠 잰 가장 밝은 자리들과 가장 밝은 점의 색을 skin-photos.json에 적어 두었다.
+  // 사진은 글자 크기의 칸으로 나눠 잰 가장 밝은 자리들(밝은 테마는 가장 어두운 자리들)과 그런 점 하나의 색을 skin-photos.json에 적어 두었다.
   const photo = photos[id];
   if (photo) return { sky, art: [...photo.blocks.map((c) => ({ color: hex(c), dot: false })), { color: hex(photo.pixel), dot: true }] };
   const svg = file ? readFileSync(join(import.meta.dirname, file), 'utf8') : '';
@@ -99,7 +102,8 @@ function scene(id: string): { sky: number[][]; art: { color: number[]; dot: bool
 }
 
 it('사진 테마의 파일은 밝기를 잰 그 파일이고, PC용과 폰용과 카드용이 모두 CSS에 걸려 있다', () => {
-  expect(Object.keys(photos).sort()).toEqual(['cyber', 'skyline']);
+  expect(Object.keys(photos).sort()).toEqual(SKINS.filter((s) => css.includes(`skin-${s.id}-wide.webp`)).map((s) => s.id).sort());
+  expect(Object.keys(photos)).toHaveLength(16);
   for (const [id, photo] of Object.entries(photos)) {
     expect(Object.keys(photo.files).sort()).toEqual(['card', 'tall', 'wide'].map((n) => `skin-${id}-${n}.webp`));
     for (const [file, hash] of Object.entries(photo.files)) {
@@ -109,8 +113,8 @@ it('사진 테마의 파일은 밝기를 잰 그 파일이고, PC용과 폰용�
   }
 });
 
-it('도시 넷, 바다, 숲, 우주에는 하늘과 그림이 있다', () => {
-  for (const id of ['city', 'city3d', 'skyline', 'cyber', 'sea', 'forest', 'space']) {
+it('기본 카테고리 밖의 테마에는 하늘과 그림이 있다', () => {
+  for (const id of SKIN_CATS.slice(1).flatMap((c) => c.ids)) {
     expect(scene(id).sky.length, id).toBeGreaterThanOrEqual(3);
     expect(scene(id).art.length, id).toBeGreaterThanOrEqual(4);
   }
@@ -172,5 +176,15 @@ it('index.html이 첫 화면 전에 거는 밝기가 테마의 밝기와 같다'
     const root = document.createElement('html');
     applyPrefs(root, { ...DEFAULT_PREFS, theme: 'auto', skin: s.id });
     expect(run({ theme: s.light ? 'dark' : 'light', skin: s.id }), s.id).toEqual([root.dataset.theme, s.id]);
+  }
+});
+
+it('밝은 테마를 적은 CSS의 목록마다 밝은 테마가 모두 있다(빠지면 배경색을 고른 날의 어두운 글씨가 짙은 칸에 묻힌다)', () => {
+  const light = SKINS.filter((s) => s.light).map((s) => `[data-skin="${s.id}"]`).sort();
+  const desk = readFileSync(join(import.meta.dirname, 'desktop.css'), 'utf8');
+  for (const [name, text] of [['skins.css', css], ['desktop.css', desk]]) {
+    const lists = [...text.matchAll(/:is\(((?:\[data-skin="[a-z0-9]+"\](?:, )?)+)\)/g)].map((m) => m[1].split(', ').sort());
+    expect(lists.length, name).toBeGreaterThan(0);
+    for (const list of lists) expect(list, name).toEqual(light);
   }
 });

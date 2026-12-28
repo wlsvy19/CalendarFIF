@@ -24,5 +24,187 @@
       "#91889f"
     ],
     "pixel": "#9fa9a9"
+  },
+  "alps": {
+    "files": {
+      "skin-alps-wide.webp": "a95da10a7a",
+      "skin-alps-tall.webp": "ba9702f7e2",
+      "skin-alps-card.webp": "342245d278"
+    },
+    "blocks": [
+      "#8d9fc1",
+      "#8597bd",
+      "#718dbb"
+    ],
+    "pixel": "#a6b9cb"
+  },
+  "aurora": {
+    "files": {
+      "skin-aurora-wide.webp": "13f7a1f724",
+      "skin-aurora-tall.webp": "3826e84b94",
+      "skin-aurora-card.webp": "db0c2dbb79"
+    },
+    "blocks": [
+      "#8cab97",
+      "#7fa78d",
+      "#739f82"
+    ],
+    "pixel": "#abaeaf"
+  },
+  "beach": {
+    "files": {
+      "skin-beach-wide.webp": "2e08c26bd9",
+      "skin-beach-tall.webp": "fffac660dc",
+      "skin-beach-card.webp": "83acfbec09"
+    },
+    "blocks": [
+      "#8d7565",
+      "#808071",
+      "#ad7d5c"
+    ],
+    "pixel": "#945337"
+  },
+  "blossom": {
+    "files": {
+      "skin-blossom-wide.webp": "bfa10a87b5",
+      "skin-blossom-tall.webp": "44284793b5",
+      "skin-blossom-card.webp": "0ceac596a8"
+    },
+    "blocks": [
+      "#953931",
+      "#8e4848",
+      "#9e5a60"
+    ],
+    "pixel": "#93201f"
+  },
+  "clouds": {
+    "files": {
+      "skin-clouds-wide.webp": "41c5ecf715",
+      "skin-clouds-tall.webp": "5427c1a927",
+      "skin-clouds-card.webp": "df432e8286"
+    },
+    "blocks": [
+      "#cb9798",
+      "#c89193",
+      "#c18ea4"
+    ],
+    "pixel": "#cca09f"
+  },
+  "dusk": {
+    "files": {
+      "skin-dusk-wide.webp": "9948ec29f1",
+      "skin-dusk-tall.webp": "f4b24a442f",
+      "skin-dusk-card.webp": "b2c841ca7d"
+    },
+    "blocks": [
+      "#afa086",
+      "#af9c87",
+      "#879caf"
+    ],
+    "pixel": "#afafad"
+  },
+  "galaxy": {
+    "files": {
+      "skin-galaxy-wide.webp": "4456503f0f",
+      "skin-galaxy-tall.webp": "05dc0745c2",
+      "skin-galaxy-card.webp": "5bb7ae166f"
+    },
+    "blocks": [
+      "#aea49d",
+      "#ab9c93",
+      "#a17e72"
+    ],
+    "pixel": "#afafaf"
+  },
+  "lake": {
+    "files": {
+      "skin-lake-wide.webp": "1e4063614c",
+      "skin-lake-tall.webp": "ca0019f6c7",
+      "skin-lake-card.webp": "725107989e"
+    },
+    "blocks": [
+      "#a3a3a0",
+      "#9e9e9d",
+      "#8598a1"
+    ],
+    "pixel": "#a5a5a5"
+  },
+  "maple": {
+    "files": {
+      "skin-maple-wide.webp": "017f9e3e46",
+      "skin-maple-tall.webp": "aa850e8fb5",
+      "skin-maple-card.webp": "96bc9c51b7"
+    },
+    "blocks": [
+      "#a1a3a9",
+      "#9ea2aa",
+      "#9a9ea6"
+    ],
+    "pixel": "#bab78a"
+  },
+  "mist": {
+    "files": {
+      "skin-mist-wide.webp": "a050311ad5",
+      "skin-mist-tall.webp": "2ef3db7e86",
+      "skin-mist-card.webp": "4f463230a7"
+    },
+    "blocks": [
+      "#9e9e9c",
+      "#9c9c9a",
+      "#979893"
+    ],
+    "pixel": "#a1a29e"
+  },
+  "nebula": {
+    "files": {
+      "skin-nebula-wide.webp": "87d26dc4b8",
+      "skin-nebula-tall.webp": "7499152348",
+      "skin-nebula-card.webp": "790646aa15"
+    },
+    "blocks": [
+      "#8ea431",
+      "#829944",
+      "#65877a"
+    ],
+    "pixel": "#afafaf"
+  },
+  "reef": {
+    "files": {
+      "skin-reef-wide.webp": "3f83a116dc",
+      "skin-reef-tall.webp": "7c838c2d6d",
+      "skin-reef-card.webp": "7462e95458"
+    },
+    "blocks": [
+      "#90a5a5",
+      "#88a5a5",
+      "#749ea0"
+    ],
+    "pixel": "#a5a5a5"
+  },
+  "snow": {
+    "files": {
+      "skin-snow-wide.webp": "c081d0ec00",
+      "skin-snow-tall.webp": "612e23af29",
+      "skin-snow-card.webp": "36aa2b6439"
+    },
+    "blocks": [
+      "#8ca9b6",
+      "#89a6b3",
+      "#80a0b0"
+    ],
+    "pixel": "#a2b0b9"
+  },
+  "wave": {
+    "files": {
+      "skin-wave-wide.webp": "16dfdd9961",
+      "skin-wave-tall.webp": "4b08e7e1f0",
+      "skin-wave-card.webp": "5ace9e5fa0"
+    },
+    "blocks": [
+      "#a5a5a5",
+      "#a5a5a5",
+      "#a2a4a5"
+    ],
+    "pixel": "#a5a5a5"
   }
 }

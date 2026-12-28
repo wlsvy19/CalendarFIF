@@ -2,6 +2,7 @@
  * PC 앱과 웹앱의 테마(설정의 테마). DesktopCal 3.35의 테마 고르기를 따른 것이고 테마의 모습은 새로 만들었다.
  * 고르면 모양 설정의 색을 바꿔 쓰고, 테마를 쓰기 전의 색은 skinBackup에 두었다가 기본값을 고르면 되돌린다.
  * 모서리, 선, 하늘, 뒤에 까는 그림은 skins.css의 [data-skin]에 있다. 테마를 더하려면 두 곳과 SKIN_IDS에 더한다(밝은 테마는 index.html에도).
+ * 설정에서는 카테고리로 나눠 보인다(SKIN_CATS, ui/skinCats.ts).
  * 웹앱은 색을 저장하지 않고 고른 테마의 ID만 저장한다(prefs.ts의 skin).
  */
 import { DEFAULT_APPEARANCE, type Appearance, type SkinColors, type SkinId } from './appearance';
@@ -61,10 +62,52 @@ export const SKINS: readonly Skin[] = [
     },
   },
   {
+    id: 'wave', label: '파도', note: '하늘에서 본 에메랄드 파도',
+    colors: {
+      calendarInk: 'EAFBFF', memoInk: 'FFFFFF', calendarBg: '04202A', restBg: '241826', todayBorder: 'FFD166', titleButton: '8FE9F2',
+      holidayInk: 'FFC9CC', lunarInk: 'CFE6EC', termInk: 'A6F5C8', transparency: 44, shadow: false,
+    },
+  },
+  {
+    id: 'dusk', label: '노을 바다', note: '분홍빛으로 저무는 바다',
+    colors: {
+      calendarInk: 'F6F1FF', memoInk: 'FFFFFF', calendarBg: '14142E', restBg: '2E1228', todayBorder: 'FFC27A', titleButton: 'FFC9D6',
+      holidayInk: 'FFC8D2', lunarInk: 'DAD9F0', termInk: 'A8F2CF', transparency: 44, shadow: false,
+    },
+  },
+  {
+    id: 'reef', label: '바닷속', note: '산호와 물고기 떼',
+    colors: {
+      calendarInk: 'EAFAFF', memoInk: 'FFFFFF', calendarBg: '03202E', restBg: '28182A', todayBorder: 'FFB35C', titleButton: '8FE6F0',
+      holidayInk: 'FFC9CB', lunarInk: 'CDE5EE', termInk: 'A4F4CA', transparency: 44, shadow: false,
+    },
+  },
+  {
     id: 'forest', label: '숲', note: '안개 낀 아침 전나무',
     colors: {
       calendarInk: 'EFF6EC', memoInk: 'FFFFFF', calendarBg: '10241C', restBg: '2B201D', todayBorder: 'BDE86C', titleButton: 'CDEE96',
       holidayInk: 'FFCFC6', lunarInk: 'D0DED2', termInk: 'A9F0BC', transparency: 32, shadow: false,
+    },
+  },
+  {
+    id: 'mist', label: '안개 숲', note: '안개에 잠긴 전나무 숲',
+    colors: {
+      calendarInk: 'F1F5EE', memoInk: 'FFFFFF', calendarBg: '101814', restBg: '261A18', todayBorder: 'D7E3A0', titleButton: 'CFE0D2',
+      holidayInk: 'FFCDC6', lunarInk: 'D5DED6', termInk: 'AEEFBE', transparency: 44, shadow: false,
+    },
+  },
+  {
+    id: 'lake', label: '산속 호수', note: '옥빛 호수에 비친 산',
+    colors: {
+      calendarInk: 'EEF7FF', memoInk: 'FFFFFF', calendarBg: '0A1C2C', restBg: '271827', todayBorder: 'FFD27A', titleButton: 'A8DCF5',
+      holidayInk: 'FFC9CC', lunarInk: 'D2E2EE', termInk: 'A8F3C6', transparency: 44, shadow: false,
+    },
+  },
+  {
+    id: 'alps', label: '설산', note: '해 뜨기 전 푸른 설산',
+    colors: {
+      calendarInk: 'F0F4FF', memoInk: 'FFFFFF', calendarBg: '0F1836', restBg: '2A163A', todayBorder: 'FFD0A0', titleButton: 'C3D2FF',
+      holidayInk: 'FFCAD6', lunarInk: 'D8DFF5', termInk: 'A8F1D0', transparency: 44, shadow: false,
     },
   },
   {
@@ -74,6 +117,72 @@ export const SKINS: readonly Skin[] = [
       holidayInk: 'FFC2CE', lunarInk: 'CECCE8', termInk: '9BEDC7', transparency: 36, shadow: false,
     },
   },
+  {
+    id: 'galaxy', label: '은하수', note: '산 위로 솟은 은하수',
+    colors: {
+      calendarInk: 'F1F1FF', memoInk: 'FFFFFF', calendarBg: '0A0E22', restBg: '260F24', todayBorder: 'FFC58A', titleButton: 'C9D4FF',
+      holidayInk: 'FFC8CE', lunarInk: 'D8DCF2', termInk: 'A6F2CE', transparency: 44, shadow: false,
+    },
+  },
+  {
+    id: 'aurora', label: '오로라', note: '침엽수 위의 초록 오로라',
+    colors: {
+      calendarInk: 'EFFBF5', memoInk: 'FFFFFF', calendarBg: '0C1420', restBg: '271026', todayBorder: '8CF5B8', titleButton: 'A9F2C9',
+      holidayInk: 'FFC9D6', lunarInk: 'D5E4E0', termInk: 'A9F5CB', transparency: 44, shadow: false,
+    },
+  },
+  {
+    id: 'nebula', label: '성운', note: '푸른빛과 주황빛 성운',
+    colors: {
+      calendarInk: 'EEF6FF', memoInk: 'FFFFFF', calendarBg: '0A0F1F', restBg: '28111C', todayBorder: '7CE3F2', titleButton: '9FE3F5',
+      holidayInk: 'FFC8CA', lunarInk: 'D5DFEE', termInk: 'A6F3CB', transparency: 44, shadow: false,
+    },
+  },
+  {
+    id: 'clouds', label: '노을 구름', note: '보랏빛 구름과 분홍 하늘',
+    colors: {
+      calendarInk: 'FBF1FF', memoInk: 'FFFFFF', calendarBg: '1A1334', restBg: '35132D', todayBorder: 'FFD0A0', titleButton: 'FFC7DA',
+      holidayInk: 'FFCBD5', lunarInk: 'E0D9F2', termInk: 'AFF3D2', transparency: 42, shadow: false,
+    },
+  },
+  {
+    id: 'blossom', label: '벚꽃', note: '활짝 핀 분홍 벚꽃', light: true,
+    colors: {
+      calendarInk: '3A1F2B', memoInk: '2A1520', calendarBg: 'FFF8FA', restBg: 'FFECF1', todayBorder: 'B8285A', titleButton: '7E2446',
+      holidayInk: '8F0A28', lunarInk: '5A3645', termInk: '0E4727', transparency: 32, shadow: false,
+    },
+  },
+  {
+    id: 'beach', label: '여름 해변', note: '아침 햇살이 드는 모래밭', light: true,
+    colors: {
+      calendarInk: '12303A', memoInk: '0C242C', calendarBg: 'F6FBFB', restBg: 'FFF1EA', todayBorder: 'B8431A', titleButton: '0A4E5C',
+      holidayInk: '951024', lunarInk: '2C4852', termInk: '0A4D2C', transparency: 34, shadow: false,
+    },
+  },
+  {
+    id: 'maple', label: '단풍', note: '붉게 물든 숲길',
+    colors: {
+      calendarInk: 'FFF4EA', memoInk: 'FFFFFF', calendarBg: '1C0F0C', restBg: '33100F', todayBorder: 'FFC04D', titleButton: 'FFCF9A',
+      holidayInk: 'FFD2C8', lunarInk: 'EBD9CE', termInk: 'B6F2B4', transparency: 44, shadow: false,
+    },
+  },
+  {
+    id: 'snow', label: '겨울 숲', note: '눈 내린 고요한 숲',
+    colors: {
+      calendarInk: 'EFF8FB', memoInk: 'FFFFFF', calendarBg: '0C1C24', restBg: '281A22', todayBorder: '9FE6F5', titleButton: 'B9E2EE',
+      holidayInk: 'FFCACF', lunarInk: 'D2E1E7', termInk: 'A8F0C8', transparency: 44, shadow: false,
+    },
+  },
+];
+
+/** 설정에서 테마를 나눠 보이는 카테고리. 모든 테마가 한 번씩, SKINS의 차례대로 들어간다. */
+export const SKIN_CATS: readonly { label: string; ids: readonly SkinId[] }[] = [
+  { label: '기본', ids: ['default', 'paper', 'night'] },
+  { label: '도시', ids: ['city', 'city3d', 'skyline', 'cyber'] },
+  { label: '바다', ids: ['sea', 'wave', 'dusk', 'reef'] },
+  { label: '숲과 산', ids: ['forest', 'mist', 'lake', 'alps'] },
+  { label: '하늘과 우주', ids: ['space', 'galaxy', 'aurora', 'nebula', 'clouds'] },
+  { label: '계절', ids: ['blossom', 'beach', 'maple', 'snow'] },
 ];
 
 function pickColors(a: Appearance): SkinColors {

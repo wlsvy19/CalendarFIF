@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { DEFAULT_APPEARANCE } from '../appearance';
-import { applySkin } from '../skins';
+import { applySkin, SKINS } from '../skins';
 import { FakeBridge } from './fakeBridge';
 import { mountDesktopSettings } from './settingsPages';
 
@@ -251,11 +251,11 @@ it('셀 쪽에 알림 시각 표시와 리마인드 알람이 있다', () => {
 const card = (root: HTMLElement, name: string) => [...root.querySelectorAll<HTMLElement>('.skin-card')].find((c) => c.querySelector('.skin-name')?.textContent === name)!;
 const picked = (root: HTMLElement) => [...root.querySelectorAll<HTMLInputElement>('.skin-card input')].filter((i) => i.checked).map((i) => i.value);
 
-it('테마 쪽: 카드 여덟이 미리보기와 함께 있고, 누르면 바로 알리고, 기본값이면 되돌린다', () => {
+it('테마 쪽: 테마마다 카드가 미리보기와 함께 있고, 누르면 바로 알리고, 기본값이면 되돌린다', () => {
   const { root, onAppearance } = mount();
   tab(root, '테마').click();
-  expect([...root.querySelectorAll('.skin-name')].map((n) => n.textContent)).toEqual(['기본값', '한지', '밤하늘', '도시 2D', '도시 3D', '도시 야경', '사이버펑크', '바다', '숲', '우주']);
-  expect([...root.querySelectorAll<HTMLElement>('.skin-shot')].map((s) => s.dataset.skin)).toEqual(['default', 'paper', 'night', 'city', 'city3d', 'skyline', 'cyber', 'sea', 'forest', 'space']);
+  expect([...root.querySelectorAll('.skin-name')].map((n) => n.textContent)).toEqual(SKINS.map((s) => s.label));
+  expect([...root.querySelectorAll<HTMLElement>('.skin-shot')].map((s) => s.dataset.skin)).toEqual(SKINS.map((s) => s.id));
   expect(picked(root)).toEqual(['default']);
   expect(root.querySelector('.scrim')!.classList.contains('clear')).toBe(true);
   card(root, '한지').querySelector('input')!.click();
@@ -265,6 +265,19 @@ it('테마 쪽: 카드 여덟이 미리보기와 함께 있고, 누르면 바로
   expect(onAppearance).toHaveBeenLastCalledWith(DEFAULT_APPEARANCE);
   tab(root, '셀').click();
   expect(root.querySelector('.scrim')!.classList.contains('clear')).toBe(false);
+});
+it('테마 카테고리를 누르면 그 카테고리의 카드만 보이고 테마는 그대로다', () => {
+  const { root, onAppearance } = mount();
+  tab(root, '테마').click();
+  const cat = (name: string) => [...root.querySelectorAll<HTMLButtonElement>('.skin-cat')].find((b) => b.textContent === name)!;
+  const seen = () => [...root.querySelectorAll<HTMLElement>('.skin-card')].filter((c) => !c.hidden).map((c) => c.querySelector('.skin-name')!.textContent);
+  expect(seen()).toEqual(['기본값', '한지', '밤하늘']);
+  cat('계절').click();
+  expect(seen()).toEqual(['벚꽃', '여름 해변', '단풍', '겨울 숲']);
+  expect([...root.querySelectorAll('.skin-cat[aria-pressed="true"]')].map((b) => b.textContent)).toEqual(['계절']);
+  expect([onAppearance.mock.calls.length, picked(root)]).toEqual([0, ['default']]);
+  card(root, '단풍').querySelector('input')!.click();
+  expect(onAppearance).toHaveBeenLastCalledWith(applySkin(DEFAULT_APPEARANCE, 'maple'));
 });
 it('테마를 고르면 다른 쪽의 색, 투명도, 그림자도 그 값으로 바뀌어 보인다', () => {
   const { root, onAppearance } = mount();

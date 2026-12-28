@@ -17,6 +17,20 @@ export const SHAPES: Readonly<Record<Exclude<SkinId, 'default'>, Shape>> = {
   sea: { radius: 12, line: ['#104A62', 0.18] },
   forest: { radius: 7, line: ['#C4E2C6', 0.18] },
   space: { radius: 14, line: ['#C4B6F4', 0.2] },
+  wave: { radius: 10, line: ['#96E6F0', 0.24] },
+  dusk: { radius: 9, line: ['#FFC4D6', 0.24] },
+  reef: { radius: 12, line: ['#8CDEEE', 0.24] },
+  mist: { radius: 6, line: ['#D2E2D4', 0.22] },
+  lake: { radius: 8, line: ['#A8D6F5', 0.24] },
+  alps: { radius: 8, line: ['#B8C8FF', 0.24] },
+  galaxy: { radius: 6, line: ['#B2BEFF', 0.24] },
+  aurora: { radius: 8, line: ['#96F0C4', 0.22] },
+  nebula: { radius: 6, line: ['#8CD6F0', 0.24] },
+  clouds: { radius: 14, line: ['#FFC8E0', 0.24] },
+  blossom: { radius: 12, line: ['#8C3254', 0.2] },
+  beach: { radius: 12, line: ['#14505C', 0.2] },
+  maple: { radius: 5, line: ['#FFCEA0', 0.24] },
+  snow: { radius: 6, line: ['#BEE2EE', 0.24] },
 };
 /** 어두운 테마와 밝은 테마의 바탕, 토요일 색, 고른 배경색을 칸 색에 섞는 정도(skins.css의 --skin-base, --skin-sat, --skin-day). */
 export const TONES = {

@@ -2,8 +2,9 @@ import { acceleratorFromKey } from '../../core/accelerator';
 import { PALETTE } from '../../core/color';
 import type { Layout } from '../../core/layout';
 import type { CalfifDesktop, Hotkey, SettingsPage } from '../../desktop/api';
-import { appearanceVars, type Appearance, type Bullet } from '../appearance';
+import { appearanceVars, type Appearance, type Bullet, type SkinId } from '../appearance';
 import { applySkin, SKINS } from '../skins';
+import { skinCats } from '../ui/skinCats';
 import { skinShot } from '../ui/skinShot';
 import { accountSection, type AccountProps, type AccountSection } from '../ui/settings';
 import { makeDraggable, sessionMemory } from './dragSheet';
@@ -237,8 +238,10 @@ export function mountDesktopSettings(
   const cards = el('div', 'skin-cards');
   cards.setAttribute('role', 'radiogroup');
   cards.setAttribute('aria-label', '테마');
+  const cardOf = new Map<SkinId, HTMLElement>();
   for (const skin of SKINS) {
     const card = el('label', 'skin-card');
+    cardOf.set(skin.id, card);
     const input = el('input');
     input.type = 'radio';
     input.name = 'skin';
@@ -256,7 +259,7 @@ export function mountDesktopSettings(
       for (const [name, value] of Object.entries(appearanceVars(applySkin(cur, skin.id)))) shot.style.setProperty(name, value);
     });
   }
-  skinRow.ctl.append(cards);
+  skinRow.ctl.append(skinCats(cur.skin, cardOf), cards);
   const brightness = add('theme', makeRow('밝기'));
   brightness.ctl.append(radioGroup('밝기', [['system', '시스템 설정'], ['light', '라이트'], ['dark', '다크']], cur.theme, (v) => set('theme', v as Appearance['theme'])));
   brightness.help('메모 편집 화면과 설정 창의 밝기입니다. 테마와 따로 고릅니다.');

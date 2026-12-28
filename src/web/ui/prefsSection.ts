@@ -2,11 +2,12 @@ import type { SkinId } from '../appearance';
 import { ACCENTS, skinVars, type Accent, type Prefs } from '../prefs';
 import { SKINS } from '../skins';
 import { playTone } from '../tones';
+import { skinCats } from './skinCats';
 import { skinShot } from './skinShot';
 
 type Choice<T> = { value: T; label: string };
 
-/** 여럿 가운데 하나를 고르는 단추 줄(radiogroup). 화살표 키로 옮긴다. */
+/** 여럿 가운데 하나를 고르는 단추 줄(radiogroup). 화살표 키로 옮긴다. 숨긴 단추(테마의 다른 카테고리)는 건너뛰고, 숨긴 것이 바뀌면 'shown' 사건으로 알린다. */
 function segmented<T extends string | number>(labelId: string, choices: Choice<T>[], current: T, onPick: (value: T) => void, className = 'segmented'): HTMLElement {
   const group = document.createElement('div');
   group.className = className;
@@ -25,13 +26,15 @@ function segmented<T extends string | number>(labelId: string, choices: Choice<T
     group.append(b);
     return b;
   });
+  const shown = (): HTMLButtonElement[] => buttons.filter((b) => !b.hidden);
   let value = current;
   const paint = (): void => {
-    // 고른 것이 목록에 없으면(직접 고친 값) 첫 단추가 Tab을 받는다.
+    // 고른 것이 목록에 없거나(직접 고친 값) 숨어 있으면 보이는 첫 단추가 Tab을 받는다.
     const picked = choices.findIndex((c) => c.value === value);
+    const stop = shown().includes(buttons[picked]) ? buttons[picked] : shown()[0];
     buttons.forEach((b, i) => {
       b.setAttribute('aria-checked', String(i === picked));
-      b.tabIndex = i === Math.max(0, picked) ? 0 : -1;
+      b.tabIndex = b === stop ? 0 : -1;
     });
   };
   const pick = (index: number, focus: boolean): void => {
@@ -48,9 +51,11 @@ function segmented<T extends string | number>(labelId: string, choices: Choice<T
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!step) return;
     e.preventDefault();
-    const from = Math.max(0, choices.findIndex((c) => c.value === value));
-    pick((from + step + choices.length) % choices.length, true);
+    const list = shown();
+    const from = Math.max(0, list.findIndex((b) => b.tabIndex === 0));
+    pick(buttons.indexOf(list[(from + step + list.length) % list.length]), true);
   });
+  group.addEventListener('shown', paint);
   paint();
   return group;
 }
@@ -130,6 +135,7 @@ export function prefsSection(props: { prefs: Prefs; onChange(next: Prefs): void 
     set('skin', v);
     lockLook();
   }, 'skin-cards');
+  const cardOf = new Map<SkinId, HTMLElement>();
   for (const b of skins.querySelectorAll<HTMLElement>('button')) {
     const skin = SKINS.find((s) => s.id === b.dataset.value)!;
     const shot = skinShot(skin.id);
@@ -139,11 +145,14 @@ export function prefsSection(props: { prefs: Prefs; onChange(next: Prefs): void 
     name.textContent = skin.label;
     b.className = 'skin-card';
     b.append(shot, name);
+    cardOf.set(skin.id, b);
   }
+  const skinRow = row('테마', skins, 'prefSkin', 'pref-row stack');
+  skins.before(skinCats(prefs.skin, cardOf, () => skins.dispatchEvent(new Event('shown'))));
   lockLook();
 
   el.append(
-    field('화면', [row('테마', skins, 'prefSkin', 'pref-row stack'), hint, themeRow, accentRow]),
+    field('화면', [skinRow, hint, themeRow, accentRow]),
     field('달력', [
       row('음력', toggle(prefs.lunar, (on) => set('lunar', on))),
       row('절기와 복날', toggle(prefs.solarTerms, (on) => set('solarTerms', on))),

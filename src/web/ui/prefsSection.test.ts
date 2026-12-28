@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { ACCENTS, DEFAULT_PREFS, type Prefs } from '../prefs';
+import { SKINS } from '../skins';
 import { prefsSection } from './prefsSection';
 import { playTone } from '../tones';
 
@@ -74,11 +75,11 @@ it('화살표 키로 옆의 것을 고르고 초점도 따라간다(끝에서 �
   expect(m.last().theme).toBe('dark');
 });
 
-it('테마 카드 열이 있고, 누르면 바로 바꾼다. 테마를 쓰는 동안 밝기와 색상은 잠기고 고른 값은 남는다', () => {
+it('테마마다 카드가 있고, 누르면 바로 바꾼다. 테마를 쓰는 동안 밝기와 색상은 잠기고 고른 값은 남는다', () => {
   const m = mount({ ...DEFAULT_PREFS, theme: 'light', accent: 'pink' });
   const cards = m.radios('prefSkin');
-  expect(cards.map((b) => b.querySelector('.skin-name')!.textContent)).toEqual(['기본값', '한지', '밤하늘', '도시 2D', '도시 3D', '도시 야경', '사이버펑크', '바다', '숲', '우주']);
-  expect(cards.map((b) => b.querySelector<HTMLElement>('.skin-shot')!.dataset.skin)).toEqual(['default', 'paper', 'night', 'city', 'city3d', 'skyline', 'cyber', 'sea', 'forest', 'space']);
+  expect(cards.map((b) => b.querySelector('.skin-name')!.textContent)).toEqual(SKINS.map((s) => s.label));
+  expect(cards.map((b) => b.querySelector<HTMLElement>('.skin-shot')!.dataset.skin)).toEqual(SKINS.map((s) => s.id));
   const locked = (): boolean[] => ['prefTheme', 'prefAccent'].map((id) => m.group(id).closest<HTMLElement>('.pref-row')!.inert);
   const hint = m.el.querySelector<HTMLElement>('.pref-hint')!;
   expect([m.checked('prefSkin'), locked(), hint.hidden]).toEqual(['default', [false, false], true]);
@@ -87,6 +88,22 @@ it('테마 카드 열이 있고, 누르면 바로 바꾼다. 테마를 쓰는 �
   expect([m.checked('prefSkin'), locked(), hint.hidden]).toEqual(['city3d', [true, true], false]);
   cards[0].click();
   expect([m.last(), locked(), hint.hidden]).toEqual([{ ...DEFAULT_PREFS, theme: 'light', accent: 'pink' }, [false, false], true]);
+});
+
+it('지금 쓰는 테마가 든 카테고리가 열려 있고, 다른 카테고리를 누르면 그 카드만 보인다. 화살표 키는 보이는 카드 안에서 돈다', () => {
+  const m = mount({ ...DEFAULT_PREFS, skin: 'reef' });
+  const cat = (name: string) => [...m.el.querySelectorAll<HTMLButtonElement>('.skin-cat')].find((b) => b.textContent === name)!;
+  const seen = () => m.radios('prefSkin').filter((b) => !b.hidden);
+  const stops = () => m.radios('prefSkin').filter((b) => b.tabIndex === 0).map((b) => b.dataset.value);
+  const key = (name: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+  expect([seen().map((b) => b.dataset.value), stops(), cat('바다').getAttribute('aria-pressed')]).toEqual([['sea', 'wave', 'dusk', 'reef'], ['reef'], 'true']);
+  cat('계절').click();
+  expect([seen().map((b) => b.dataset.value), stops(), m.checked('prefSkin')]).toEqual([['blossom', 'beach', 'maple', 'snow'], ['blossom'], 'reef']);
+  seen()[0].focus();
+  key('ArrowLeft');
+  expect([m.last().skin, document.activeElement]).toEqual(['snow', seen()[3]]);
+  key('ArrowRight');
+  expect([m.last().skin, stops()]).toEqual(['blossom', ['blossom']]);
 });
 
 it('목록에 없는 시작 요일이 저장되어 있으면 아무것도 고르지 않은 채로 보인다', () => {
