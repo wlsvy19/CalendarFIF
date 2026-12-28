@@ -26,9 +26,19 @@
 :root[data-skin="cyber"],
 .skin-shot[data-skin="cyber"] {
   --skin-radius: 2px; --skin-line: rgba(80, 226, 245, 0.28); --skin-bar: var(--desk-cell-bg);
-  --skin-art: url('./assets/skin-cyber.svg'); --skin-art-h: 100%;
+  --skin-art: url('./assets/skin-cyber-wide.webp'); --skin-art-h: 100%;
   --skin-sky: linear-gradient(to top, rgba(20, 10, 38, 0.92) 6%, rgba(120, 34, 110, 0.88) 34%, rgba(52, 22, 92, 0.84) 62%, rgba(10, 9, 32, 0.84) 100%);
 }
+:root[data-skin="skyline"],
+.skin-shot[data-skin="skyline"] {
+  --skin-radius: 4px; --skin-line: rgba(160, 188, 255, 0.26); --skin-bar: var(--desk-cell-bg);
+  --skin-art: url('./assets/skin-skyline-wide.webp'); --skin-art-h: 100%;
+  --skin-sky: linear-gradient(to top, rgba(10, 12, 28, 0.92) 10%, rgba(38, 44, 92, 0.86) 55%, rgba(12, 16, 40, 0.86) 100%);
+}
+/* 사진 테마(도시 야경, 사이버펑크): 하늘 위에 사진 한 장을 꽉 채운다. 하늘은 사진이 오기 전에만 보인다. 카드는 작은 사진을 쓴다. */
+.skin-shot[data-skin="skyline"] { --skin-art: url('./assets/skin-skyline-card.webp'); }
+.skin-shot[data-skin="cyber"] { --skin-art: url('./assets/skin-cyber-card.webp'); }
+.skin-shot:is([data-skin="cyber"], [data-skin="skyline"]) { background: var(--skin-art) center / cover no-repeat, var(--skin-sky); }
 :root[data-skin="sea"],
 .skin-shot[data-skin="sea"] {
   --skin-radius: 12px; --skin-line: rgba(16, 74, 98, 0.18); --skin-bar: var(--desk-cell-bg);
@@ -93,7 +103,11 @@
 :root:not(.desk):is([data-skin="paper"], [data-skin="sea"]) { --skin-base: #ffffff; --skin-sat: #1d3f8c; --skin-day: 40%; }
 :root:not(.desk)[data-skin="city"] { --skin-x: 14%; }
 :root:not(.desk)[data-skin="city3d"] { --skin-x: 30%; }
-:root:not(.desk)[data-skin="cyber"] { --skin-x: 53%; }
+/* 세로로 긴 화면(폰)에서는 세로로 자른 사진을 쓴다. */
+@media (max-aspect-ratio: 1/1) {
+  :root:not(.desk)[data-skin="skyline"] { --skin-art: url('./assets/skin-skyline-tall.webp'); }
+  :root:not(.desk)[data-skin="cyber"] { --skin-art: url('./assets/skin-cyber-tall.webp'); }
+}
 :root:not(.desk)[data-skin="sea"] { --skin-x: 44%; }
 :root:not(.desk)[data-skin="forest"] { --skin-x: 56%; }
 :root:not(.desk)[data-skin="space"] { --skin-x: 82%; }
@@ -124,6 +138,7 @@
   background: var(--skin-art, none) var(--skin-x) 100% / auto var(--skin-art-h, 50%) repeat-x, var(--skin-sky, none);
   will-change: transform;
 }
+:root:not(.desk):is([data-skin="cyber"], [data-skin="skyline"]) .calendar::before { background: var(--skin-art) center / cover no-repeat, var(--skin-sky); }
 :root:not(.desk)[data-skin] .calendar .app-head {
   margin-bottom: 3px;
   padding-top: 7px;

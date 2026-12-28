@@ -1,0 +1,28 @@
+{
+  "cyber": {
+    "files": {
+      "skin-cyber-wide.webp": "97d3c29353",
+      "skin-cyber-tall.webp": "bbdaea42e7",
+      "skin-cyber-card.webp": "245525382c"
+    },
+    "blocks": [
+      "#aaa8a5",
+      "#789da9",
+      "#3e837b"
+    ],
+    "pixel": "#afafab"
+  },
+  "skyline": {
+    "files": {
+      "skin-skyline-wide.webp": "1bf0977947",
+      "skin-skyline-tall.webp": "8b0dbef31f",
+      "skin-skyline-card.webp": "b00ebe70c4"
+    },
+    "blocks": [
+      "#96a6a8",
+      "#95a1a7",
+      "#91889f"
+    ],
+    "pixel": "#9fa9a9"
+  }
+}

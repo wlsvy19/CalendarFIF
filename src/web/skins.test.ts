@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -13,7 +14,7 @@ const mine: Appearance = {
 
 describe('테마 고르기', () => {
   it('기본값 하나와 테마 일곱이 있다', () => {
-    expect(SKINS.map((s) => [s.id, s.label])).toEqual([['default', '기본값'], ['paper', '한지'], ['night', '밤하늘'], ['city', '도시 2D'], ['city3d', '도시 3D'], ['cyber', '사이버펑크'], ['sea', '바다'], ['forest', '숲'], ['space', '우주']]);
+    expect(SKINS.map((s) => [s.id, s.label])).toEqual([['default', '기본값'], ['paper', '한지'], ['night', '밤하늘'], ['city', '도시 2D'], ['city3d', '도시 3D'], ['skyline', '도시 야경'], ['cyber', '사이버펑크'], ['sea', '바다'], ['forest', '숲'], ['space', '우주']]);
   });
   it('테마는 색과 투명도와 그림자만 바꾸고 글자 크기와 배치는 그대로 둔다', () => {
     const a = applySkin(mine, 'paper');
@@ -81,10 +82,15 @@ const contrast = (a: number[], b: number[]): number => {
 // 그림이 있는 테마는 칸과 바탕화면 사이에 반투명한 하늘(--skin-sky)과 그림(--skin-art)을 깐다. skins.css와 SVG에서 색을 읽어 그 위에서도 본다.
 const css = readFileSync(join(import.meta.dirname, 'skins.css'), 'utf8');
 const hex = (h: string): number[] => channels(h.replace('#', ''));
+type Photo = { files: Record<string, string>; blocks: string[]; pixel: string };
+const photos = JSON.parse(readFileSync(join(import.meta.dirname, 'assets', 'skin-photos.json'), 'utf8')) as Record<string, Photo>;
 function scene(id: string): { sky: number[][]; art: { color: number[]; dot: boolean }[] } {
   const block = css.match(new RegExp(`\\.skin-shot\\[data-skin="${id}"\\] \\{([^}]*)\\}`))?.[1] ?? '';
   const sky = [...(block.match(/--skin-sky:([^;]+);/)?.[1] ?? '').matchAll(/rgba\(([^)]+)\)/g)].map((m) => m[1].split(',').map(Number));
   const file = block.match(/--skin-art: url\('([^']+)'\)/)?.[1];
+  // 사진은 글자 크기의 칸으로 나눠 잰 가장 밝은 자리들과 가장 밝은 점의 색을 skin-photos.json에 적어 두었다.
+  const photo = photos[id];
+  if (photo) return { sky, art: [...photo.blocks.map((c) => ({ color: hex(c), dot: false })), { color: hex(photo.pixel), dot: true }] };
   const svg = file ? readFileSync(join(import.meta.dirname, file), 'utf8') : '';
   // class="dot"은 창문, 별처럼 글자보다 작은 것이다. 글자 하나를 덮지 못하므로 기준을 낮게 본다.
   const art = [...svg.matchAll(/<[a-z]+ [^>]*>/gi)].flatMap(([tag]) =>
@@ -92,8 +98,19 @@ function scene(id: string): { sky: number[][]; art: { color: number[]; dot: bool
   return { sky, art };
 }
 
-it('도시 셋, 바다, 숲, 우주에는 하늘과 그림이 있다', () => {
-  for (const id of ['city', 'city3d', 'cyber', 'sea', 'forest', 'space']) {
+it('사진 테마의 파일은 밝기를 잰 그 파일이고, PC용과 폰용과 카드용이 모두 CSS에 걸려 있다', () => {
+  expect(Object.keys(photos).sort()).toEqual(['cyber', 'skyline']);
+  for (const [id, photo] of Object.entries(photos)) {
+    expect(Object.keys(photo.files).sort()).toEqual(['card', 'tall', 'wide'].map((n) => `skin-${id}-${n}.webp`));
+    for (const [file, hash] of Object.entries(photo.files)) {
+      expect(createHash('sha256').update(readFileSync(join(import.meta.dirname, 'assets', file))).digest('hex').slice(0, 10), file).toBe(hash);
+      expect(css, file).toContain(`url('./assets/${file}')`);
+    }
+  }
+});
+
+it('도시 넷, 바다, 숲, 우주에는 하늘과 그림이 있다', () => {
+  for (const id of ['city', 'city3d', 'skyline', 'cyber', 'sea', 'forest', 'space']) {
     expect(scene(id).sky.length, id).toBeGreaterThanOrEqual(3);
     expect(scene(id).art.length, id).toBeGreaterThanOrEqual(4);
   }

@@ -12,6 +12,7 @@ export const SHAPES: Readonly<Record<Exclude<SkinId, 'default'>, Shape>> = {
   night: { radius: 8, line: ['#96B0E8', 0.22] },
   city: { radius: 3, line: ['#B0CEE2', 0.2] },
   city3d: { radius: 5, line: ['#DECEF6', 0.2] },
+  skyline: { radius: 4, line: ['#A0BCFF', 0.26] },
   cyber: { radius: 2, line: ['#50E2F5', 0.28] },
   sea: { radius: 12, line: ['#104A62', 0.18] },
   forest: { radius: 7, line: ['#C4E2C6', 0.18] },

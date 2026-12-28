@@ -131,6 +131,9 @@
  */
 :root.desk[data-skin] .calendar { background: var(--skin-art, none) 0 100% / auto var(--skin-art-h, 50%) repeat-x content-box, var(--skin-sky, none) content-box; }
 
+/* 사진 테마: 이어 붙이지 않고 한 장을 꽉 채운다. */
+:root.desk:is([data-skin="cyber"], [data-skin="skyline"]) .calendar { background: var(--skin-art) center / cover no-repeat content-box, var(--skin-sky) content-box; }
+
 /* 머리, 요일 줄, 주 번호, 카운트다운도 칸과 같은 바탕에 둔다. 바탕화면 그림 위에 바로 쓰면 한지의 먹 글씨가 어두운 그림에서 안 보인다. */
 :root.desk[data-skin] .calendar .app-head {
   margin-bottom: 4px;

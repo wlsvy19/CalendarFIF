@@ -15,7 +15,7 @@
       try {
         var prefs = JSON.parse(localStorage.getItem('calfif.prefs') || '{}');
         var theme = prefs.theme;
-        if (/^(paper|night|city|city3d|cyber|sea|forest|space)$/.test(prefs.skin)) {
+        if (/^(paper|night|city|city3d|skyline|cyber|sea|forest|space)$/.test(prefs.skin)) {
           theme = /^(paper|sea)$/.test(prefs.skin) ? 'light' : 'dark';
           document.documentElement.setAttribute('data-skin', prefs.skin);
         }

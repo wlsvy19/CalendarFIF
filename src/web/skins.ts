@@ -40,10 +40,17 @@ export const SKINS: readonly Skin[] = [
     },
   },
   {
-    id: 'cyber', label: '사이버펑크', note: '비 내리는 네온 거리',
+    id: 'skyline', label: '도시 야경', note: '빛나는 고층 도시 사진',
     colors: {
-      calendarInk: 'EAF7FF', memoInk: 'FFFFFF', calendarBg: '100C22', restBg: '2A0D2A', todayBorder: 'FFE94A', titleButton: '86F1FB',
-      holidayInk: 'FFBEDD', lunarInk: 'D3CFEE', termInk: '92F7D3', transparency: 33, shadow: false,
+      calendarInk: 'F2F6FF', memoInk: 'FFFFFF', calendarBg: '090D1E', restBg: '220E20', todayBorder: 'FFB861', titleButton: 'B9D2FF',
+      holidayInk: 'FFC9CD', lunarInk: 'D9E0F4', termInk: 'A6F3CF', transparency: 44, shadow: false,
+    },
+  },
+  {
+    id: 'cyber', label: '사이버펑크', note: '비에 젖은 네온 거리',
+    colors: {
+      calendarInk: 'EAF7FF', memoInk: 'FFFFFF', calendarBg: '0D0A1C', restBg: '240B24', todayBorder: 'FFE94A', titleButton: '86F1FB',
+      holidayInk: 'FFC6E1', lunarInk: 'DAD7F2', termInk: '92F7D3', transparency: 44, shadow: false,
     },
   },
   {
