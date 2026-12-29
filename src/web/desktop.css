@@ -435,6 +435,30 @@
 
 /* PC 앱 설정 화면(settingsPages.ts): 위에 탭, 아래에 한 쪽씩. 시트 높이는 고정하고 쪽만 스크롤한다. */
 :root.desk .desk-settings { height: min(640px, calc(100vh - 48px)); gap: 8px; overflow: hidden; }
+/*
+ * 따로 뜨는 설정 창(desktop/settingsWindow.ts). 상자가 창을 채운다. 제목 줄이 창을 끄는 자리이고 가장자리는 Windows가 맡는다.
+ * 창을 넓히면 테마 카드가 한 줄에 더 놓이고, 나머지 줄은 이름과 칸이 멀어지지 않게 720px에서 멈춘다.
+ */
+:root.desk.desk-window { color-scheme: light; }
+:root.desk.desk-window[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :root.desk.desk-window:not([data-theme="light"]) { color-scheme: dark; } }
+:root.desk.desk-window,
+:root.desk.desk-window body { background: var(--surface); }
+:root.desk .desk-settings.in-window {
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-height: none;
+  padding: 0 16px 16px;
+  transform: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+:root.desk .in-window .sheet-bar { margin: 0 -16px; padding: 0 16px; -webkit-app-region: drag; user-select: none; }
+:root.desk .in-window .sheet-bar button { -webkit-app-region: no-drag; }
+:root.desk .in-window .srow:not(.skin-row),
+:root.desk .in-window .field { box-sizing: border-box; width: 100%; max-width: 720px; }
+:root.desk .in-window .skin-cards { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 :root.desk .desk-tabs { flex: none; display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--hairline); }
 :root.desk .desk-tab {
   flex: none;

@@ -11,6 +11,8 @@ export type DesktopSettings = {
   hideHotkey: Hotkey;
   contentHotkey: Hotkey;
   startWithWindows: boolean | null;
+  /** 따로 뜨는 설정 창을 옮기거나 크기를 바꾼 자리. bounds처럼 모니터 배치마다 적는다(모니터가 꺼지면 Windows가 옮긴 자리가 원래 자리를 덮지 않게). */
+  settingsWindow: Record<string, Rect>;
 };
 
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
@@ -21,6 +23,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   hideHotkey: { accelerator: 'Ctrl+Alt+H', enabled: false },
   contentHotkey: { accelerator: 'Ctrl+Alt+F', enabled: false },
   startWithWindows: null,
+  settingsWindow: {},
 };
 
 const LIMIT = 100000;
@@ -43,24 +46,29 @@ function parseHotkey(v: unknown, fallback: Hotkey): Hotkey {
   return { accelerator, enabled };
 }
 
+// 모니터 배치(bounds.ts의 layoutKey)마다의 자리.
+function parseRects(v: unknown): Record<string, Rect> {
+  const rects: Record<string, Rect> = {};
+  if (!isObject(v)) return rects;
+  for (const [key, value] of Object.entries(v)) {
+    const rect = parseRect(value);
+    if (rect && key !== '__proto__') rects[key] = rect;
+  }
+  return rects;
+}
+
 export function parseDesktopSettings(raw: unknown): DesktopSettings {
   const d = DEFAULT_DESKTOP_SETTINGS;
   const src = isObject(raw) ? raw : {};
-  const bounds: Record<string, Rect> = {};
-  if (isObject(src.bounds)) {
-    for (const [key, value] of Object.entries(src.bounds)) {
-      const rect = parseRect(value);
-      if (rect && key !== '__proto__') bounds[key] = rect;
-    }
-  }
   return {
     version: 1,
-    bounds,
+    bounds: parseRects(src.bounds),
     contentHidden: typeof src.contentHidden === 'boolean' ? src.contentHidden : d.contentHidden,
     alwaysOnTop: typeof src.alwaysOnTop === 'boolean' ? src.alwaysOnTop : d.alwaysOnTop,
     hideHotkey: parseHotkey(src.hideHotkey, d.hideHotkey),
     contentHotkey: parseHotkey(src.contentHotkey, d.contentHotkey),
     startWithWindows: src.startWithWindows === true || src.startWithWindows === false ? src.startWithWindows : null,
+    settingsWindow: parseRects(src.settingsWindow),
   };
 }
 

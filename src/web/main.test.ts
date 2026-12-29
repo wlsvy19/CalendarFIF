@@ -111,6 +111,9 @@ vi.mock('./holidayFeed', async (importOriginal) => ({
     return { stop() {} };
   },
 }));
+// PC 앱의 따로 뜨는 설정 창. 시험이 deskWindow.open을 채우지 않으면 창을 열지 못한 것이라 설정은 달력 안의 상자로 뜬다.
+const deskWindow = vi.hoisted(() => ({ open: null as null | ((onClosed: () => void) => import('./desktop/settingsWindow').SettingsWindow | null) }));
+vi.mock('./desktop/settingsWindow', () => ({ openSettingsWindow: (_host: Window, onClosed: () => void) => deskWindow.open?.(onClosed) ?? null }));
 const captured: { mountMain?: (root: HTMLElement, session: { uid: string; email: string }) => { destroy(): void } } = {};
 vi.mock('./app', () => ({
   createApp: (deps: { mountMain: typeof captured.mountMain }) => {
@@ -555,6 +558,120 @@ it('확인 중에 연 설정은 사용자로 확인되면 사용자 관리를 �
   access.emit!(server(accessDoc()));
   await tick();
   expect([root.querySelector('.sheet.settings') !== null, button('사용자 관리')]).toEqual([true, undefined]);
+});
+
+/** 설정을 따로 뜨는 창에 여는 PC 앱. 창은 빈 문서다. 열 때마다 windows에 쌓인다. */
+async function startWindowed(uid: string) {
+  const started = await start(uid);
+  access.emit!(server(accessDoc({ role: 'admin' })));
+  const windows: Array<{ doc: Document; close: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn>; closed: () => void }> = [];
+  deskWindow.open = (onClosed) => {
+    const doc = document.implementation.createHTMLDocument('');
+    const w = { doc, close: vi.fn(), focus: vi.fn(), closed: onClosed };
+    windows.push(w);
+    return { root: doc.body, html: doc.documentElement, close: w.close, focus: w.focus };
+  };
+  const button = (doc: Document, label: string) => [...doc.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === label)!;
+  return { ...started, windows, inWindow: button };
+}
+afterEach(() => { deskWindow.open = null; });
+
+it('PC 앱: 설정은 따로 뜨는 창에 열리고, 달력은 덮이지 않고 입력을 받는 상태로도 바뀌지 않는다', async () => {
+  const { root, windows, inWindow } = await startWindowed('desk-window');
+  const before = bridge.calls.filter((c) => c[0] === 'setInteractive').length;
+  bridge.emit({ type: 'openSettings' });
+  expect(windows).toHaveLength(1);
+  const { doc, close, focus } = windows[0];
+  expect([doc.querySelector('.desk-settings') !== null, root.querySelector('.sheet'), root.querySelector('.scrim'), location.hash]).toEqual([true, null, null, '']);
+  expect(bridge.calls.filter((c) => c[0] === 'setInteractive')).toHaveLength(before);
+
+  // 또 열면 새로 열지 않고 그 창을 앞으로 가져오고, 쪽을 주면 그 쪽으로 옮긴다.
+  bridge.emit({ type: 'openSettings', page: 'account' });
+  expect([windows.length, focus.mock.calls.length, doc.querySelector('[role="tab"][aria-selected="true"]')!.textContent]).toEqual([1, 1, '계정']);
+
+  inWindow(doc, '닫기').click();
+  expect(close).toHaveBeenCalledTimes(1);
+  bridge.emit({ type: 'openSettings' });
+  expect(windows).toHaveLength(2);
+});
+
+it('PC 앱: 설정 창에서 고른 밝기와 테마가 달력과 설정 창에 함께 걸린다', async () => {
+  const { windows } = await startWindowed('desk-window-theme');
+  bridge.emit({ type: 'openSettings' });
+  const { doc } = windows[0];
+  try {
+    expect(doc.documentElement.style.getPropertyValue('--desk-cell-bg')).not.toBe('');
+    doc.querySelector<HTMLInputElement>('.skin-card input[value="dunes"]')!.click();
+    const dark = [...doc.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find((i) => i.value === 'dark')!;
+    dark.click();
+    for (const html of [document.documentElement, doc.documentElement]) expect([html.dataset.skin, html.dataset.theme]).toEqual(['dunes', 'dark']);
+  } finally {
+    delete document.documentElement.dataset.skin;
+    delete document.documentElement.dataset.theme;
+  }
+});
+
+it('PC 앱: 설정 창이 떠 있는 채로 날짜를 열고 닫아도 설정 창은 그대로다', async () => {
+  const { windows, editor, openEditor } = await startWindowed('desk-window-day');
+  bridge.emit({ type: 'openSettings' });
+  await openEditor('2026-11-03', '설정을 띄운 채 쓴 메모');
+  expect(windows[0].close).not.toHaveBeenCalled();
+  editor()!.querySelector<HTMLElement>('.textbtn.end')!.click();
+  await vi.waitFor(() => expect(editor()).toBeNull());
+  await tick();
+  expect([windows[0].close.mock.calls.length, windows[0].doc.querySelector('.desk-settings') !== null]).toEqual([0, true]);
+});
+
+it('PC 앱: 설정 창을 Windows에서 닫으면(Alt+F4) 정리되고 다시 열 수 있다. 옛 창의 늦은 알림은 무시한다', async () => {
+  const { windows } = await startWindowed('desk-window-closed');
+  bridge.emit({ type: 'openSettings' });
+  windows[0].closed();
+  bridge.emit({ type: 'openSettings' });
+  expect(windows).toHaveLength(2);
+  windows[0].closed();
+  expect(windows[1].close).not.toHaveBeenCalled();
+  expect(windows[1].doc.querySelector('.desk-settings')).not.toBeNull();
+});
+
+it('PC 앱: 설정 창의 사용자 관리는 창을 닫고 달력에 연다', async () => {
+  const { root, windows, inWindow } = await startWindowed('desk-window-users');
+  bridge.emit({ type: 'openSettings', page: 'account' });
+  inWindow(windows[0].doc, '사용자 관리').click();
+  await vi.waitFor(() => expect(root.querySelector('.sheet.users')).not.toBeNull());
+  expect([windows[0].close.mock.calls.length, lastInteractive()]).toEqual([1, ['setInteractive', true]]);
+  root.querySelector<HTMLElement>('.sheet.users .textbtn.end')!.click();
+  await vi.waitFor(() => expect(root.querySelectorAll('.sheet')).toHaveLength(0));
+  await tick();
+  expect([location.hash, lastInteractive()]).toEqual(['', ['setInteractive', false]]);
+});
+
+it('PC 앱: 메모를 적던 채로 설정 창의 사용자 관리를 누르면 메모를 저장하고 연다', async () => {
+  const { root, windows, inWindow, openEditor } = await startWindowed('desk-window-users-memo');
+  await openEditor('2026-11-03', '적던 메모를 잃지 않는다');
+  bridge.emit({ type: 'openSettings', page: 'account' });
+  inWindow(windows[0].doc, '사용자 관리').click();
+  await vi.waitFor(() => expect(root.querySelector('.sheet.users')).not.toBeNull());
+  expect(root.querySelectorAll('.sheet')).toHaveLength(1);
+  expect(localStorage.getItem('calfif.outbox.desk-window-users-memo')).toContain('적던 메모를 잃지 않는다');
+});
+
+it('PC 앱: 메모를 적던 채로 설정 창의 로그아웃을 누르면 저장하고, 올라가지 않은 편집이 있다고 묻는다', async () => {
+  const { windows, inWindow, editor, openEditor } = await startWindowed('desk-window-out-memo');
+  bridge.emit({ type: 'openSettings', page: 'account' });
+  await openEditor('2026-11-03', '로그아웃 전에 적은 메모');
+  const calls = vi.mocked(signOut).mock.calls.length;
+  inWindow(windows[0].doc, '로그아웃').click();
+  expect([editor(), vi.mocked(signOut).mock.calls.length, inWindow(windows[0].doc, '그래도 로그아웃').hidden]).toEqual([null, calls, false]);
+  expect(localStorage.getItem('calfif.outbox.desk-window-out-memo')).toContain('로그아웃 전에 적은 메모');
+  inWindow(windows[0].doc, '그래도 로그아웃').click();
+  expect(vi.mocked(signOut).mock.calls.length).toBe(calls + 1);
+});
+
+it('PC 앱: 화면이 내려가면(로그아웃, 사용 중지) 설정 창도 닫힌다', async () => {
+  const { app, windows } = await startWindowed('desk-window-gone');
+  bridge.emit({ type: 'openSettings' });
+  app.destroy();
+  expect(windows[0].close).toHaveBeenCalledTimes(1);
 });
 
 const dueAlarm = () => {

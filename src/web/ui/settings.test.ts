@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { swipeDown } from './fakeSwipe';
-import { mountSettings } from './settings';
+import { accountSection, mountSettings } from './settings';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -355,4 +355,49 @@ it('prefs를 주면 맨 위에 화면·달력·메모·셀 칸을 두고, 고른
   root.querySelector<HTMLInputElement>('label.pref-row input')!.click(); // 음력
   expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_PREFS, theme: 'dark', lunar: false });
   expect(mount().root.querySelector('.prefs')).toBeNull();
+});
+
+// PC 앱의 설정은 달력과 따로 떠 있어서, 열어 둔 동안에도 대기 건수가 바뀌고 달력에서 메모를 적고 있을 수 있다.
+function liveAccount(over: Partial<Parameters<typeof accountSection>[0]> = {}) {
+  const state = { pending: 0 };
+  const onSignOut = vi.fn();
+  const onManageUsers = vi.fn();
+  const section = accountSection({ email: 'me@example.com', get pending() { return state.pending; }, storageOk: true, corruptFound: false, onSignOut, onManageUsers, ...over });
+  document.body.replaceChildren(section.el);
+  const button = (label: string) => [...section.el.querySelectorAll('button')].find((b) => b.textContent === label)!;
+  return { state, section, onSignOut, onManageUsers, button, text: () => section.el.querySelector('.settings-pending')!.textContent };
+}
+it('열어 둔 동안 생긴 대기 편집을 보이고, 로그아웃할 때 그 건수로 묻는다. 다 올라가면 물음을 거둔다', () => {
+  const { state, section, onSignOut, button, text } = liveAccount();
+  state.pending = 2;
+  section.pendingChanged();
+  expect(text()).toBe('대기 중인 편집 2건');
+  button('로그아웃').click();
+  expect([onSignOut.mock.calls.length, button('그래도 로그아웃').hidden, section.el.querySelector('.settings-confirm')!.textContent]).toEqual([0, false, '아직 올리지 못한 편집이 2건 있습니다. 로그아웃하면 이 기기에 남습니다.']);
+  state.pending = 0;
+  section.pendingChanged();
+  expect([text(), button('로그아웃').hidden, button('그래도 로그아웃').hidden, section.el.querySelector<HTMLElement>('.settings-confirm')!.hidden]).toEqual(['대기 중인 편집 0건', false, true, true]);
+  button('로그아웃').click();
+  expect(onSignOut).toHaveBeenCalledTimes(1);
+});
+it('로그아웃을 누르면 적던 메모를 먼저 저장하게 하고 나서 대기 건수를 본다', () => {
+  const box = { state: { pending: 0 } };
+  const live = liveAccount({ onBeforeSignOut: () => { box.state.pending = 1; } });
+  box.state = live.state;
+  live.button('로그아웃').click();
+  expect([live.onSignOut.mock.calls.length, live.text(), live.button('그래도 로그아웃').hidden]).toEqual([0, '대기 중인 편집 1건', false]);
+  live.button('그래도 로그아웃').click();
+  expect(live.onSignOut).toHaveBeenCalledTimes(1);
+});
+it('달력에서 저장하지 않은 것을 적고 있으면 로그아웃과 사용자 관리를 하지 않고 까닭을 보인다', () => {
+  const reason: { now: string | null } = { now: '먼저 닫으세요.' };
+  const { onSignOut, onManageUsers, button, section } = liveAccount({ blockedBy: () => reason.now });
+  const note = () => section.el.querySelector<HTMLElement>('.settings-blocked');
+  button('사용자 관리').click();
+  expect([onManageUsers.mock.calls.length, note()!.textContent, note()!.closest('.field')!.contains(button('사용자 관리'))]).toEqual([0, '먼저 닫으세요.', true]);
+  button('로그아웃').click();
+  expect([onSignOut.mock.calls.length, note()!.closest('.field')!.contains(button('로그아웃'))]).toEqual([0, true]);
+  reason.now = null;
+  button('사용자 관리').click();
+  expect([onManageUsers.mock.calls.length, note()]).toEqual([1, null]);
 });

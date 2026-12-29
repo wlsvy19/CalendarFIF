@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { applyDrag, clampBounds, defaultBounds, layoutKey, resolveBounds, type DisplayInfo } from './bounds';
+import { applyDrag, clampBounds, defaultBounds, layoutKey, resolveBounds, SETTINGS_MIN, SETTINGS_SIZE, settingsBounds, type DisplayInfo } from './bounds';
 
 const one: DisplayInfo[] = [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1032 }, primary: true }];
 const two: DisplayInfo[] = [...one, { bounds: { x: -1920, y: 0, width: 1920, height: 1080 }, workArea: { x: -1920, y: 0, width: 1920, height: 1040 }, primary: false }];
@@ -51,3 +51,23 @@ for (const layout of [leftOf(2560, 1440, 1392), leftOf(2048, 1152, 1114)]) {
     expect(new Set([layoutKey(layout), layoutKey(one), layoutKey(two)]).size).toBe(3);
   });
 }
+
+// 설정 창(settingsWindow.ts). 2026-12-29 사용자: "밖에 나오게 하고 싶어 … 다른 모니터에도 끌어다 놓을 수 있는거지. 그리고 설정창 크기 조절도 가능하게 해."
+it('설정 창: 처음에는 달력 가운데에 뜨고, 옮겨 둔 자리와 크기가 있으면 그대로 뜬다', () => {
+  const calendar = { x: -1200, y: 100, width: 1000, height: 900 };
+  const areas = two.map((d) => d.workArea);
+  expect(settingsBounds(null, calendar, areas)).toEqual({ x: -1200 + (1000 - SETTINGS_SIZE.width) / 2, y: 100 + (900 - SETTINGS_SIZE.height) / 2, ...SETTINGS_SIZE });
+  const saved = { x: 300, y: 200, width: 900, height: 700 };
+  expect(settingsBounds(saved, calendar, areas)).toEqual(saved);
+});
+it('설정 창은 늘 한 모니터 안에 통째로 뜬다: 빠진 모니터의 자리, 걸친 자리, 너무 크거나 작은 크기', () => {
+  const calendar = { x: 0, y: 0, width: 800, height: 600 };
+  const size = { width: 600, height: 500 };
+  expect(settingsBounds({ x: -1500, y: 10, ...size }, calendar, wa)).toEqual({ x: 0, y: 10, ...size }); // 왼쪽 모니터가 빠졌다
+  expect(settingsBounds({ x: 1800, y: 900, ...size }, calendar, wa)).toEqual({ x: 1320, y: 532, ...size });
+  expect(settingsBounds({ x: -200, y: 50, ...size }, calendar, two.map((d) => d.workArea))).toEqual({ x: 0, y: 50, ...size }); // 더 많이 걸친 쪽
+  expect(settingsBounds({ x: 5, y: 5, width: 5000, height: 5000 }, calendar, wa)).toEqual({ x: 0, y: 0, width: 1920, height: 1032 });
+  expect(settingsBounds({ x: 5, y: 5, width: 10, height: 10 }, calendar, wa)).toEqual({ x: 5, y: 5, ...SETTINGS_MIN });
+  expect(settingsBounds(null, { x: 0, y: 0, width: 400, height: 300 }, wa)).toEqual({ x: 0, y: 0, ...SETTINGS_SIZE });
+  expect(settingsBounds({ x: 9, y: 9, ...size }, calendar, [])).toEqual({ x: 9, y: 9, ...size }); // 모니터를 모르면 그대로
+});

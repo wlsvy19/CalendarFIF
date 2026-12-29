@@ -28,6 +28,7 @@ import { getBridge } from './desktop/bridge';
 import { mountAdjust } from './desktop/adjust';
 import { makeDraggable, sessionMemory } from './desktop/dragSheet';
 import { mountDesktopSettings } from './desktop/settingsPages';
+import { openSettingsWindow, type SettingsWindow } from './desktop/settingsWindow';
 import { mountCellMenu } from './desktop/cellMenu';
 import { createDragBox } from './desktop/dragBox';
 import { mountIconHoles } from './desktop/iconHoles';
@@ -331,8 +332,9 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
   window.addEventListener('storage', onStorage);
   let pushedByApp = false;
   let editor: { dateKey: string; handle: EditorHandle } | null = null;
-  // 편집 화면을 닫은 뒤 갈 날짜. null이면 달력으로 돌아간다. 알림 상자에서 다른 날짜를 누르면 그 날짜다(openFromAlarm).
-  let nextDay: string | null = null;
+  // 편집 화면을 닫은 뒤 갈 곳(# 뒤의 주소). null이면 달력으로 돌아간다. 알림 상자에서 다른 날짜를 누르면 그 날짜이고(openFromAlarm),
+  // 따로 뜬 설정 창에서 사용자 관리를 누르면 users다(manageUsers).
+  let nextRoute: string | null = null;
   let waiting: { dateKey: string; off(): void; timer: ReturnType<typeof setTimeout> } | null = null;
 
   const closeEditor = (): void => {
@@ -345,7 +347,11 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
     interactivity.end('editor');
     if (wasOpen) ctx.onRelease();
   };
-  let settings: { destroy(): void; showPage?(page: SettingsPage): void; setManageUsers(onManage: (() => void) | undefined): void } | null = null;
+  let settings: { destroy(): void; showPage?(page: SettingsPage): void; flush?(): void; pendingChanged?(): void; setManageUsers(onManage: (() => void) | undefined): void } | null = null;
+  /** PC 앱의 설정이 따로 뜬 창. 달력 안의 상자로 열었거나 설정이 닫혀 있으면 null이다. */
+  let settingsWin: SettingsWindow | null = null;
+  // 따로 뜬 설정 창은 달력을 쓰는 동안에도 떠 있으므로 대기 건수를 따라 고친다.
+  const offPending = engine.subscribe(() => settings?.pendingChanged?.());
   let passwordBusy = false;
   // 설정에서 이번에 고른 테마를 서버에 올리는 일(고르지 않았으면 null)과, 설정이 열려 있는 동안 다른 곳에서 온 테마.
   let skinSent: Promise<void> | null = null;
@@ -353,6 +359,9 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
   const closeSettings = (): void => {
     settings?.destroy();
     settings = null;
+    const win = settingsWin;
+    settingsWin = null;
+    win?.close();
     interactivity.end('settings');
     if (heldSkin) showSkin(heldSkin);
     // 위젯에서 연 달력에서 테마를 골랐다: 알림을 저장했을 때처럼, 올라가면 저장이 있었다고 알리고 Close를 누르라는 말풍선을 띄운다.
@@ -389,10 +398,14 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
   };
   const pushInstall: PushSectionDeps | undefined = push ? { client: push, viaWidget: viaWidget() } : undefined;
   // 설정에서 바꾼 모양은 바로 달력과 <html>에 반영하고 이 기기에 저장한다. 저장하지 못하면 false(값은 화면에 그대로 둔다).
+  const dress = (html: HTMLElement, a: Appearance): void => {
+    applyAppearance(html, a);
+    applyDeskTheme(html, a);
+  };
   const changeAppearance = (next: Appearance): boolean => {
     appearance = next;
-    applyAppearance(document.documentElement, next);
-    applyDeskTheme(document.documentElement, next);
+    dress(document.documentElement, next);
+    if (settingsWin) dress(settingsWin.html, next);
     calendar.setAppearance(next);
     try {
       saveAppearance(storage.store, next);
@@ -440,14 +453,32 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
     return { ok: result.ok, message: passwordMessage(result) };
   };
   // 설정 자리를 사용자 관리로 바꾼다(기록을 하나 더 쌓지 않는다). 그래서 사용자 관리를 닫으면 설정이 아니라 달력으로 돌아간다.
-  const manageUsers = (): void => location.replace('#users');
+  // 따로 뜬 설정 창이면 창을 닫고 달력에 연다. 그 밑에서 적던 메모는 저장한다.
+  const manageUsers = (): void => {
+    if (settingsWin) {
+      closeSettings();
+      if (editor) {
+        nextRoute = 'users';
+        editor.handle.close(); // onSave나 onCancel이 afterEditor로 연다
+        nextRoute = null;
+        return;
+      }
+      pushedByApp = false;
+    }
+    location.replace('#users');
+  };
   const openSettings = (): void => {
     const account = {
       email: session.email,
-      pending: engine.status().pending,
+      get pending() {
+        return engine.status().pending;
+      },
       storageOk: storage.persistent && outbox.persistent,
       corruptFound: outbox.corruptDetected,
       onSignOut: signOutNow,
+      // 따로 뜬 설정 창에서 누를 때 달력에서는 메모를 적고 있을 수 있다. 메모는 저장하고, 알림·카운트다운 시트는 저장할지 사용자가 정한다.
+      onBeforeSignOut: settingsWin ? () => editor?.handle.close() : undefined,
+      blockedBy: settingsWin ? () => (editor?.handle.eventSheetOpen() ? '달력에 열어 둔 알림이나 카운트다운을 먼저 저장하거나 닫으세요.' : null) : undefined,
       onChangePassword: changeMyPassword,
       // 여는 순간의 접근 상태로 정하고, 열려 있는 동안 바뀌면 accessChanged가 고친다.
       onManageUsers: getAccess() === 'admin' ? manageUsers : undefined,
@@ -458,14 +489,15 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
       },
     };
     const onClose = (): void => {
+      const windowed = settingsWin !== null;
       closeSettings(); // 주소가 바뀌기를 기다리지 않고 바로 닫는다
-      backToCalendar();
+      if (!windowed) backToCalendar();
     };
     settings = appearance
-      ? mountDesktopSettings(root, { appearance, onAppearance: changeAppearance, bridge, account, page: settingsPage, onClose })
+      ? mountDesktopSettings(settingsWin?.root ?? root, { appearance, onAppearance: changeAppearance, bridge, account, page: settingsPage, windowed: settingsWin !== null, onClose })
       : mountSettings(root, { ...account, onClose, widget: DESKTOP ? undefined : widgetInstall, push: pushInstall, prefs: prefs ? { value: prefs, onChange: changePrefs } : undefined });
     settingsPage = undefined;
-    interactivity.begin('settings');
+    if (!settingsWin) interactivity.begin('settings'); // 따로 뜬 창은 자기가 입력을 받는다. 달력은 바탕화면에 그대로 있다.
   };
   // 주소로 곧바로 연 시트의 기록은 달력 주소로 바꾼다. 해시를 비우면 기록이 하나 더 쌓여 뒤로 가기가 시트를 다시 연다.
   // 주소를 바꾸는 것은 hashchange를 내지 않으므로 화면은 직접 맞춘다.
@@ -477,16 +509,16 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
     clearHash();
     syncRoute();
   };
-  // 편집 화면을 닫은 뒤: 보통은 달력으로 돌아가고, 갈 날짜가 있으면 뒤로 가기를 거치지 않고 지금 기록을 그 날짜로 바꿔 연다.
+  // 편집 화면을 닫은 뒤: 보통은 달력으로 돌아가고, 갈 곳이 있으면 뒤로 가기를 거치지 않고 지금 기록을 그 주소로 바꿔 연다.
   // 앱이 쌓은 기록이면 그대로 앱이 쌓은 것이라 그 편집 화면을 닫으면 달력으로 돌아간다.
   const afterEditor = (): void => {
-    const dateKey = nextDay;
-    nextDay = null;
-    if (dateKey === null) {
+    const route = nextRoute;
+    nextRoute = null;
+    if (route === null) {
       backToCalendar();
       return;
     }
-    location.replace(`#${dateKey}`);
+    location.replace(`#${route}`);
     syncRoute();
   };
   // PC 앱: 그 날짜 칸이 지금 쪽에 보이면 그 칸 위에 쪽지 모양으로 연다(DesktopCal처럼). 안 보이면(알림 상자에서 다른 달을 열 때)
@@ -591,7 +623,7 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
       if (!settings) openSettings();
       return;
     }
-    closeSettings();
+    if (!settingsWin) closeSettings(); // 따로 뜬 설정 창은 주소와 상관없이 열려 있다
     if (route.name === 'users') {
       closeEditor();
       showUsers();
@@ -683,9 +715,9 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
       return;
     }
     if (editor.dateKey === dateKey || editor.handle.eventSheetOpen()) return;
-    nextDay = dateKey;
+    nextRoute = dateKey;
     editor.handle.close(); // onSave나 onCancel이 afterEditor로 그 날짜를 연다
-    nextDay = null; // 닫히지 않았으면 다음 닫기에 남기지 않는다
+    nextRoute = null; // 닫히지 않았으면 다음 닫기에 남기지 않는다
   };
   let cellMenu: { destroy(): void } | null = null;
   const closeCellMenu = (): void => {
@@ -725,15 +757,28 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
     desktop: DESKTOP ? { onDayMenu: openCellMenu, onOpenMenu: (at) => bridge?.showMenu(at) } : undefined,
   });
   const stopLook = look ? look.start() : () => {};
-  // 앱 메뉴의 명령으로 여는 설정은 열려 있던 편집 화면을 먼저 닫고, 닫으면 늘 달력으로 간다(앞 기록의 날짜 주소로 돌아가지 않는다).
+  // 앱 메뉴의 명령으로 여는 설정: 달력과 따로 뜨는 창에 연다(desktop/settingsWindow.ts). 달력을 덮지 않으므로 열려 있던 편집 화면은 그대로 둔다.
   const openSettingsFromCommand = (page?: SettingsPage): void => {
-    closeEditor();
-    pushedByApp = false;
     if (settings) {
-      if (page) settings.showPage?.(page); // 이미 열려 있으면 쪽만 옮긴다
+      if (page) settings.showPage?.(page); // 이미 열려 있으면 쪽만 옮기고 앞으로 가져온다
+      settingsWin?.focus();
       return;
     }
     settingsPage = page;
+    const win = openSettingsWindow(window, () => {
+      if (settingsWin !== win) return; // 이미 정리한 창의 늦은 알림
+      settings?.flush?.();
+      closeSettings();
+    });
+    if (win && appearance) {
+      settingsWin = win;
+      dress(win.html, appearance);
+      openSettings();
+      return;
+    }
+    // 창을 열지 못하면 달력 안의 상자로 연다. 열려 있던 편집 화면을 먼저 닫고, 닫으면 늘 달력으로 간다(앞 기록의 날짜 주소로 돌아가지 않는다).
+    closeEditor();
+    pushedByApp = false;
     location.hash = 'settings';
   };
   // PC 앱: 바탕화면 아이콘 자리를 뚫고, 단추가 아닌 달력 위의 마우스를 바탕화면으로 보낸다(iconHoles.ts). 편집이나 설정이 떠 있거나
@@ -841,6 +886,7 @@ function mountCalendarScreen(root: HTMLElement, session: Session, ctx: ScreenCon
       events.destroy();
       window.removeEventListener('storage', onStorage);
       offStatus();
+      offPending();
       offCommit();
       offWidget();
       closeHint?.destroy();

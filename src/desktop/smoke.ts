@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -6,14 +6,14 @@ import { BrowserWindow, Menu, app, globalShortcut, screen, type MenuItem } from 
 import type { SystemPatch, SystemState } from './api';
 import type { MenuAction } from './menu';
 import { trayMenu } from './tray';
-import { clampBounds, defaultBounds, layoutKey, resolveBounds, type Rect } from './bounds';
+import { clampBounds, defaultBounds, layoutKey, resolveBounds, SETTINGS_MIN, settingsBounds, type Rect } from './bounds';
 import { alarmWindowForSmoke } from './alarmWindow';
 import { isAtBottom } from './policy';
 import type { Runtime, Scenario } from './runtime';
 import { loadDesktopSettings } from './settings';
 import { findProgman, getExStyle, getOwner, isWindow, nativeLoaded, nestedNativeCalls, setTopmost, windowsBelow } from './win32';
 import {
-  blocked, deskMouse, displayInfos, dragBoxWatch, getHwnd, getMode, getProgman, getSettings, getWindow, iconWatch, keepBottom, sendCommand, setAlwaysOnTop, setStaleProgmanForSmoke, signals, startAdjust, toggleHidden, windowState, windowsCreated,
+  blocked, deskMouse, displayInfos, dragBoxWatch, finishAdjust, getHwnd, getMode, getProgman, getSettings, getWindow, iconWatch, keepBottom, sendCommand, setAlwaysOnTop, setStaleProgmanForSmoke, settingsWindow, signals, startAdjust, toggleHidden, windowState, windowsCreated,
 } from './window';
 
 // main.ts가 메뉴 항목과 단축키가 부르는 길을 시험 실행에 건넨다.
@@ -82,7 +82,7 @@ async function measure(win: BrowserWindow) {
 }
 
 // 잠금 화면 뒤에서는 그림이 비어 있을 수 있다. 비면 shot은 null이다(실패 아님).
-async function capture(win: BrowserWindow, scenario: Scenario | 'editor' | 'editor-dark' | 'drag-box' | `skin-${string}`): Promise<{ shot: string | null; cornerTransparent: boolean | null }> {
+async function capture(win: BrowserWindow, scenario: Scenario | 'editor' | 'editor-dark' | 'drag-box' | `skin-${string}` | `settings-${string}`): Promise<{ shot: string | null; cornerTransparent: boolean | null }> {
   const image = await Promise.race([win.webContents.capturePage(), sleep(5000).then(() => null)]).catch(() => null);
   if (!image || image.isEmpty()) return { shot: null, cornerTransparent: null };
   const shots = join(dirname(dirname(app.getPath('userData'))), 'shots');
@@ -945,94 +945,235 @@ async function tray(rt: Runtime, desk: Desk): Promise<Result> {
   return { fields, checks };
 }
 
-// 설정 화면을 앱 안의 길(openSettings 명령, 화면의 입력 이벤트, 다리)로 열어 보고 닫는다. 단축키는 끝날 때 모두 푼다.
-type SheetBox = { left: number; top: number; right: number; bottom: number; barX: number; barY: number; w: number; h: number };
-async function settings(_rt: Runtime, desk: Desk): Promise<Result> {
+// 테마마다 [문서에 걸린 이름, 저장된 이름, 칸의 모서리].
+const SKIN_RESULTS = ['paper paper 10px', 'night night 8px', 'city city 3px', 'city3d city3d 5px', 'skyline skyline 4px', 'window window 4px', 'cyber cyber 2px', 'sea sea 12px', 'wave wave 10px', 'dusk dusk 9px', 'reef reef 12px', 'forest forest 7px', 'mist mist 6px', 'lake lake 8px', 'alps alps 8px', 'peak peak 7px', 'fjord fjord 8px', 'falls falls 10px', 'cloudsea cloudsea 10px', 'canyon canyon 4px', 'dunes dunes 8px', 'salt salt 6px', 'mirror mirror 12px', 'steppe steppe 10px', 'ridge ridge 9px', 'road road 4px', 'field field 8px', 'space space 14px', 'galaxy galaxy 6px', 'aurora aurora 8px', 'nebula nebula 6px', 'clouds clouds 14px', 'blossom blossom 12px', 'beach beach 12px', 'maple maple 5px', 'snow snow 6px', ' default 4px'];
+// 창의 여러 자리를 누르면 Windows가 무엇으로 보는지(WM_NCHITTEST) 다른 프로세스(PowerShell)에서 묻는다. 마우스는 움직이지 않는다.
+// 1은 창 안, 2는 끌어 옮기는 제목 줄, 10~17은 크기를 바꾸는 가장자리다(왼쪽 10, 오른쪽 11, 위 12, 아래 15, 오른쪽 아래 17).
+function hitTest(win: BrowserWindow, points: Record<string, [number, number]>): Promise<Record<string, number>> {
+  const hwnd = win.getNativeWindowHandle().readBigInt64LE(0).toString();
+  const lines = Object.entries(points).map(([name, [x, y]]) => `'${name} ' + [S.H]::SendMessageW([IntPtr]${hwnd}, 0x84, [IntPtr]::Zero, [IntPtr]([long](((${Math.round(y)} -band 0xffff) -shl 16) -bor (${Math.round(x)} -band 0xffff))))`);
+  const script = `Add-Type -Name H -Namespace S -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr SendMessageW(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'; ${lines.join('; ')}`;
+  return new Promise((resolve) => {
+    execFile('powershell.exe', ['-NoProfile', '-Command', script], { timeout: 15000, windowsHide: true }, (_e, out) => {
+      resolve(Object.fromEntries(String(out).trim().split(/\r?\n/).filter(Boolean).map((l) => [l.split(' ')[0], Number(l.split(' ')[1])])));
+    });
+  });
+}
+
+// 설정을 앱 안의 길(메뉴의 "설정", 화면의 입력 이벤트, 다리)로 열어 보고 닫는다. 설정은 달력과 따로 뜨는 창이다(settingsWindow.ts).
+// 단축키는 끝날 때 모두 푼다.
+async function settings(rt: Runtime, desk: Desk): Promise<Result> {
   const win = getWindow();
   if (!win) return { fields: {}, checks: { window: false } };
   await until(() => getMode() !== null, 10000);
   await until(async () => (await js(win, RENDERED)) === 'calendar', 15000);
   await until(() => !win.isFocusable(), 3000);
   const bottom = () => isAtBottom(windowsBelow(getHwnd(), getProgman()), getProgman());
-  const sheet = async (open: boolean) => until(async () => ((await js(win, "!!document.querySelector('.desk-settings')")) as boolean) === open, 5000);
-  const clickTab = (name: string) => js(win, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent === '${name}').click()`);
-  const rowOf = (label: string) => `[...document.querySelectorAll('.srow')].find((r) => r.querySelector('.srow-label').textContent === '${label}')`;
-
-  sendCommand({ type: 'openSettings' });
-  const opened = await sheet(true);
-  const tabs = (await js(win, "[...document.querySelectorAll('[role=\"tab\"]')].map((t) => t.textContent)")) as string[];
-  const interactiveWhileOpen = await until(() => win.isFocusable(), 3000);
-
-  // 제목 줄을 진짜 마우스 입력(sendInputEvent)으로 끈다: 옮겨지고, 창 밖으로 끌어도 안에 남고, 닫았다 열면 그 자리이고, 닫기는 여전히 된다.
-  const sheetRect = () => js(win, "(() => { const r = document.querySelector('.desk-settings').getBoundingClientRect(); const b = document.querySelector('.desk-settings .sheet-bar').getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, barX: b.left + 20, barY: b.top + b.height / 2, w: window.innerWidth, h: window.innerHeight }; })()") as Promise<SheetBox>;
-  const mouse = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x: number, y: number) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, modifiers: type === 'mouseUp' ? [] : ['leftbuttondown'] });
-  const dragBar = async (from: SheetBox, toX: number, toY: number) => {
-    mouse('mouseDown', from.barX, from.barY);
-    await sleep(50);
-    for (let i = 1; i <= 6; i++) {
-      mouse('mouseMove', from.barX + ((toX - from.barX) * i) / 6, from.barY + ((toY - from.barY) * i) / 6);
-      await sleep(30);
-    }
-    mouse('mouseUp', toX, toY);
-    await sleep(100);
+  const savedWindow = () => loadDesktopSettings(join(rt.profileDir, 'settings.json')).settings.settingsWindow[layoutKey(displayInfos())] ?? null;
+  const areas = () => displayInfos().map((d) => d.workArea);
+  const equal = (a: Rect | null, b: Rect | null) => a !== null && b !== null && Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
+  /** 설정 창이 뜨고 내용이 그려질 때까지 기다린다. */
+  const openedWindow = async (): Promise<BrowserWindow | null> => {
+    await until(() => settingsWindow.current()?.isVisible() === true, 5000);
+    const w = settingsWindow.current();
+    return w && (await until(async () => (await jsOr(w, "!!document.querySelector('.desk-settings')", false)) === true, 3000)) ? w : null;
   };
-  const near = (a: number, b: number) => Math.abs(a - b) <= 1;
-  const before = await sheetRect();
-  const dx = Math.max(0, Math.min(30, before.w - 8 - before.right));
-  const dy = Math.max(0, Math.min(20, before.h - 8 - before.bottom));
-  await dragBar(before, before.barX + dx, before.barY + dy);
-  const moved = await sheetRect();
-  const sheetDragged = (dx > 0 || dy > 0) && near(moved.left, before.left + dx) && near(moved.top, before.top + dy);
-  await dragBar(moved, before.w - 1, before.h - 1);
-  const far = await sheetRect();
-  const fitsX = far.right - far.left + 16 <= far.w;
-  const fitsY = far.bottom - far.top + 16 <= far.h;
-  const sheetClamped = (!fitsX || (far.left >= 7 && far.right <= far.w - 7)) && (!fitsY || (far.top >= 7 && far.bottom <= far.h - 7)) && (far.left > moved.left || far.top > moved.top);
-  const closeAt = (await js(win, "(() => { const r = [...document.querySelectorAll('.desk-settings .textbtn')].find((b) => b.textContent === '닫기').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()")) as { x: number; y: number };
-  mouse('mouseDown', closeAt.x, closeAt.y);
-  await sleep(50);
-  mouse('mouseUp', closeAt.x, closeAt.y);
-  const closeStillWorks = await sheet(false);
-  sendCommand({ type: 'openSettings' });
-  await sheet(true);
-  const again = await sheetRect();
-  const sheetRemembered = near(again.left, far.left) && near(again.top, far.top);
+  const gone = () => until(() => settingsWindow.current() === null, 3000);
+
+  const t0 = Date.now();
+  desk.runAction('settings');
+  let set = await openedWindow();
+  const openedMs = Date.now() - t0;
+  if (!set) return { fields: { openedMs }, checks: { opened: false } };
+  const opened = true;
+  const place = rectOf(set.getBounds());
+  const wantedPlace = settingsBounds(null, win.getBounds(), areas());
+  const clickTab = (name: string) => js(set!, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent === '${name}').click()`);
+  const rowOf = (label: string) => `[...document.querySelectorAll('.srow')].find((r) => r.querySelector('.srow-label').textContent === '${label}')`;
+  const tabs = (await js(set, "[...document.querySelectorAll('[role=\"tab\"]')].map((t) => t.textContent)")) as string[];
+
+  // 달력은 바탕화면에 그대로 있다: 덮이지 않고, 입력을 받는 창으로 바뀌지 않고, 맨 아래다. 설정 창에는 메인으로 가는 다리가 없다.
+  const calendarUntouched = {
+    noSheet: (await js(win, "!document.querySelector('.sheet, .scrim')")) as boolean,
+    notFocusable: !win.isFocusable(), atBottom: await until(bottom, 3000), hash: (await js(win, 'location.hash')) as string,
+  };
+  const bridgeInWindow = (await js(set, 'typeof window.calfifDesktop')) as string;
+  const windowTitle = set.getTitle();
+  const taskbar = (getExStyle(set.getNativeWindowHandle().readBigInt64LE(0)) & 0x80) === 0; // 도구 창이 아니다(작업 표시줄에 나온다)
+
+  // 내용이 창을 채우고, 제목 줄은 창을 끄는 자리이고, 가장자리는 크기를 바꾸는 자리다.
+  type Fit = { fills: boolean; columns: number; scheme: string; bg: string };
+  const fit = async (): Promise<Fit> => (await js(set!, "(() => { const r = document.querySelector('.desk-settings').getBoundingClientRect(); return { fills: r.left === 0 && r.top === 0 && Math.abs(r.right - innerWidth) < 1 && Math.abs(r.bottom - innerHeight) < 1, columns: getComputedStyle(document.querySelector('.skin-cards')).gridTemplateColumns.split(' ').length, scheme: getComputedStyle(document.documentElement).colorScheme, bg: getComputedStyle(document.body).backgroundColor }; })()")) as Fit;
+  await clickTab('테마');
+  await sleep(300);
+  const small = await fit();
+  await capture(set, 'settings-default');
+  const px = screen.dipToScreenRect(set, set.getBounds());
+  const zoom = px.width / set.getBounds().width;
+  const midY = px.y + px.height / 2;
+  const hits = await hitTest(set, {
+    bar: [px.x + 60 * zoom, px.y + 22 * zoom], close: [px.x + px.width - 30 * zoom, px.y + 22 * zoom], inside: [px.x + 60 * zoom, midY],
+    left: [px.x - 3, midY], right: [px.x + px.width + 2, midY], top: [px.x + px.width / 2, px.y + 1], bottom: [px.x + px.width / 2, px.y + px.height + 2], corner: [px.x + px.width + 2, px.y + px.height + 2],
+  });
+
+  // 다른 모니터로 옮기고(하나뿐이면 같은 모니터의 다른 자리) 넓힌다. 저장되고, 닫았다 열면 그 자리와 크기로 뜬다.
+  const here = screen.getDisplayMatching(set.getBounds()).id;
+  const other = screen.getAllDisplays().find((d) => d.id !== here);
+  const area = (other ?? screen.getDisplayMatching(set.getBounds())).workArea;
+  const target: Rect = { x: area.x + 40, y: area.y + 30, width: Math.min(980, area.width - 80), height: Math.min(720, area.height - 60) };
+  set.setBounds(target);
+  await sleep(300);
+  if (!equal(rectOf(set.getBounds()), target)) set.setBounds(target); // 배율이 다른 모니터로 넘어가며 크기가 한 번 어긋날 수 있다
+  const movedTo = rectOf(set.getBounds());
+  const onOther = other ? screen.getDisplayMatching(set.getBounds()).id === other.id : null;
+  const saved1 = await until(() => equal(savedWindow(), movedTo), 3000);
+  await sleep(200);
+  const wide = await fit();
+  await capture(set, 'settings-wide');
+  // 제목 줄을 두 번 눌러 최대화해도 내용이 화면 밖으로 나가지 않고, 옮겨 둔 자리와 크기는 그대로 기억한다.
+  set.maximize();
+  await until(() => set!.isMaximized(), 2000);
+  await sleep(700);
+  const full = set.getContentBounds();
+  const fullArea = screen.getDisplayMatching(full).workArea;
+  const inner = (await js(set, '[innerWidth, innerHeight]')) as number[];
+  const maximized = { full, fullArea, inner, saved: savedWindow() };
+  set.unmaximize();
+  await until(() => !set!.isMaximized(), 2000);
+  await sleep(300);
+  set.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F5' });
+  await sleep(300);
+  const reloadBlocked = (await js(set, "!!document.querySelector('.desk-settings')")) as boolean;
+  // 닫기 단추를 진짜 마우스 입력으로 누른다.
+  const closeAt = (await js(set, "(() => { const r = [...document.querySelectorAll('.desk-settings .textbtn')].find((b) => b.textContent === '닫기').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()")) as { x: number; y: number };
+  for (const type of ['mouseDown', 'mouseUp'] as const) set.webContents.sendInputEvent({ type, x: Math.round(closeAt.x), y: Math.round(closeAt.y), button: 'left', clickCount: 1 });
+  const closeButton = await gone();
+  desk.runAction('settings');
+  set = await openedWindow();
+  if (!set) return { fields: { closeButton }, checks: { reopened: false } };
+  const again = rectOf(set.getBounds());
+  // 옮기자마자 닫기 단추로 닫아도 그 자리를 적는다.
+  const quick: Rect = { ...movedTo, x: movedTo.x + 25, width: movedTo.width - 30 };
+  set.setBounds(quick);
+  await js(set, "[...document.querySelectorAll('.desk-settings .textbtn')].find((b) => b.textContent === '닫기').click()");
+  await gone();
+  const quickSaved = equal(savedWindow(), quick);
+  desk.runAction('settings');
+  set = await openedWindow();
+  if (!set) return { fields: { quickSaved }, checks: { reopenedAgain: false } };
+  const minimum = set.getMinimumSize();
+
+  // Windows에서 닫아도(Alt+F4) 정리되어 다시 열린다. 적어 둔 바른 색은 반영된다.
+  await js(set, `(() => { const i = ${rowOf('휴일 배경색')}.querySelector('input.hex'); i.value = '102030'; })()`);
+  set.close();
+  const closedByOs = await gone();
+  const flushed = (await js(win, "JSON.parse(localStorage.getItem('calfif.appearance')).restBg")) as string;
+  // 설정 창이 떠 있는 채로 또 열면 창은 하나고 앞으로 온다.
+  desk.runAction('settings');
+  set = await openedWindow();
+  if (!set) return { fields: { closedByOs }, checks: { reopenedAfterOsClose: false } };
+  const windowsBefore = BrowserWindow.getAllWindows().length;
+  set.minimize();
+  await until(() => set!.isMinimized(), 2000);
+  desk.runAction('settings');
+  const raisedAgain = (await until(() => !set!.isMinimized() && set!.isVisible(), 2000)) && BrowserWindow.getAllWindows().length === windowsBefore;
+
+  // 맨 위에 보기: 설정 창도 맨 위이고 달력보다 위에 있다. 달력이 입력을 받느라 앞에 왔다가 끝나도 그렇다.
+  const aboveCalendar = () => windowsBelow(set!.getNativeWindowHandle().readBigInt64LE(0), getProgman()).some((e) => e.hwnd === getHwnd());
+  setAlwaysOnTop(true);
+  const onTopTogether = (await until(() => set!.isAlwaysOnTop() && aboveCalendar(), 2000));
+  await js(win, 'window.calfifDesktop.setInteractive(true)');
+  await until(() => win.isFocusable(), 2000);
+  await sleep(300);
+  await js(win, 'window.calfifDesktop.setInteractive(false)');
+  const aboveAfterInput = await until(aboveCalendar, 2000);
+  // 캘린더를 숨겼다 보여도 설정 창이 위에 있다.
+  toggleHidden();
+  await until(() => !win.isVisible(), 2000);
+  toggleHidden();
+  await until(() => win.isVisible(), 2000);
+  const aboveAfterHide = await until(aboveCalendar, 2000);
+  // 위치 조정 중에 맨 위에 보기를 끄고 켠 것도 조정이 끝나면 설정 창에 걸린다. 조정하는 동안은 달력이 맨 위라 설정 창도 그 위다.
+  startAdjust();
+  setAlwaysOnTop(false);
+  await sleep(200);
+  finishAdjust(false);
+  const adjustOff = await until(() => !win.isAlwaysOnTop() && !set!.isAlwaysOnTop(), 2000);
+  startAdjust();
+  // 사용자의 앱이 켜져 있으면 조정 중인 시험 달력의 맨 위 표시가 바로 풀린다(bounds 시험과 같은 환경의 한계). 그때는 볼 수 없어 null이다.
+  const aboveWhileAdjust = win.isAlwaysOnTop() ? await until(() => set!.isAlwaysOnTop() && aboveCalendar(), 2000) : null;
+  setAlwaysOnTop(true);
+  await sleep(200);
+  finishAdjust(false);
+  const adjustOn = await until(() => win.isAlwaysOnTop() && set!.isAlwaysOnTop() && aboveCalendar(), 2000);
+  setAlwaysOnTop(false);
+  const onTopOff = (await until(() => !set!.isAlwaysOnTop(), 2000)) && (await until(bottom, 3000));
+
+  // 메모를 적다가 설정 창을 누르면(달력의 편집이 끝난다) 초점이 설정 창에 남고, 밑에 있던 다른 창이 앞으로 나오지 않는다.
+  const decoy = new BrowserWindow({ show: false, width: 300, height: 200, x: place.x, y: place.y, title: 'smoke decoy', skipTaskbar: true });
+  decoy.showInactive();
+  decoy.moveTop();
+  await js(win, 'window.calfifDesktop.setInteractive(true)');
+  await until(() => win.isFocused(), 2000);
+  set.focus();
+  const focusReady = await until(() => set!.isFocused(), 2000);
+  await js(win, 'window.calfifDesktop.setInteractive(false)');
+  await sleep(600);
+  const focusKept = { ready: focusReady, settings: set.isFocused(), decoy: decoy.isFocused(), bottom: await until(bottom, 2000) };
+  decoy.destroy();
 
   // 테마를 하나씩 골라 찍고 기본값으로 되돌린다. 되돌아왔는지는 바로 아래의 칸 배경(처음 색)으로도 본다.
   await clickTab('테마');
   const skins: string[] = [];
   for (const id of ['paper', 'night', 'city', 'city3d', 'skyline', 'window', 'cyber', 'sea', 'wave', 'dusk', 'reef', 'forest', 'mist', 'lake', 'alps', 'peak', 'fjord', 'falls', 'cloudsea', 'canyon', 'dunes', 'salt', 'mirror', 'steppe', 'ridge', 'road', 'field', 'space', 'galaxy', 'aurora', 'nebula', 'clouds', 'blossom', 'beach', 'maple', 'snow', 'default']) {
-    skins.push((await js(win, `(() => { document.querySelector('.skin-card input[value="${id}"]').click(); return [document.documentElement.dataset.skin ?? '', JSON.parse(localStorage.getItem('calfif.appearance')).skin, getComputedStyle(document.querySelector('.calendar .cell')).borderRadius].join(' '); })()`)) as string);
+    await js(set, `document.querySelector('.skin-card input[value="${id}"]').click()`);
+    skins.push((await js(win, `(() => { return [document.documentElement.dataset.skin ?? '', JSON.parse(localStorage.getItem('calfif.appearance')).skin, getComputedStyle(document.querySelector('.calendar .cell')).borderRadius].join(' '); })()`)) as string);
     if (id !== 'default') {
       await sleep(400);
       await capture(win, `skin-${id}`);
     }
   }
+  // 사진 테마를 고른 채로도 설정 창은 읽기 좋은 바탕이다(그림은 달력에만 깔린다).
+  await js(set, "document.querySelector('.skin-card input[value=\"dunes\"]').click(); [...document.querySelectorAll('.skin-cats button, .chips button, [role=\"radio\"], button')].find((b) => b.textContent === '지평선')?.click()");
+  await sleep(500);
+  const photo = await fit();
+  await capture(set, 'settings-photo');
+  await js(set, "document.querySelector('.skin-card input[value=\"default\"]').click()");
+  // 밝기는 설정 창에도 걸린다.
+  await js(set, "[...document.querySelectorAll('.srow input[type=\"radio\"]')].find((i) => i.value === 'dark').click()");
+  await sleep(200);
+  const dark = await fit();
+  await capture(set, 'settings-dark');
+  await js(set, "[...document.querySelectorAll('.srow input[type=\"radio\"]')].find((i) => i.value === 'light').click()");
+  const light = await fit();
   await clickTab('글꼴 및 색상');
-  await js(win, `(() => { const i = ${rowOf('투명도')}.querySelector('input[type="range"]'); i.value = '30'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await js(set, `(() => { const i = ${rowOf('투명도')}.querySelector('input[type="range"]'); i.value = '30'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   const cellBg = (await js(win, "document.documentElement.style.getPropertyValue('--desk-cell-bg')")) as string;
   const savedTransparency = (await js(win, "JSON.parse(localStorage.getItem('calfif.appearance')).transparency")) as number;
 
   await clickTab('고급');
   const hideRow = rowOf('캘린더 숨기기 단축키');
-  await until(async () => ((await js(win, `${hideRow}.querySelector('input.hotkey').disabled`)) as boolean) === false, 5000);
-  await js(win, `${hideRow}.querySelector('input.hotkey').dispatchEvent(new KeyboardEvent('keydown', { code: 'F9', key: 'F9', ctrlKey: true, altKey: true, shiftKey: true, bubbles: true }))`);
-  await js(win, `${hideRow}.querySelector('input[role="switch"]').click()`);
-  // 설정 화면이 열려 있는 동안은 전역 단축키를 모두 멈춘다. 바꾼 값은 저장되고 결과(ok)는 등록해 보고 풀어서 알린다.
+  await until(async () => ((await js(set!, `${hideRow}.querySelector('input.hotkey').disabled`)) as boolean) === false, 5000);
+  await js(set, `${hideRow}.querySelector('input.hotkey').dispatchEvent(new KeyboardEvent('keydown', { code: 'F9', key: 'F9', ctrlKey: true, altKey: true, shiftKey: true, bubbles: true }))`);
+  await js(set, `${hideRow}.querySelector('input[role="switch"]').click()`);
+  // 설정 창이 앞에 있는 동안은 전역 단축키를 모두 멈춘다. 바꾼 값은 저장되고 결과(ok)는 등록해 보고 풀어서 알린다.
   await until(() => getSettings().hideHotkey.enabled, 3000);
   const registered = () => [HIDE_KEY, CONTENT_KEY].filter((k) => globalShortcut.isRegistered(k)).length;
-  const registeredWhileInteractive = registered();
+  set.focus();
+  const focused = await until(() => set!.isFocused(), 3000);
+  // 사용자가 다른 창에서 일하고 있으면 Windows가 초점을 주지 않을 수 있다. 그때는 초점을 받은 사건을 흉내 내어 멈추는지만 본다.
+  if (!focused) set.emit('focus');
+  const registeredWhileFocused = (await until(() => registered() === 0, 3000)) ? 0 : registered();
   const saved = getSettings().hideHotkey;
   const hotkeyState = desk.applySystem({}).hotkeys.hide;
-  const registeredWhileInteractiveAfterApply = registered();
-  const startSwitchDisabled = (await js(win, `${rowOf('Windows 시작 시 실행')}.querySelector('input[role="switch"]').disabled`)) as boolean;
+  const registeredWhileFocusedAfterApply = registered();
+  const startSwitchDisabled = (await js(set, `${rowOf('Windows 시작 시 실행')}.querySelector('input[role="switch"]').disabled`)) as boolean;
 
-  await js(win, "[...document.querySelectorAll('.desk-settings .textbtn')].find((b) => b.textContent === '닫기').click()");
-  const closed = await sheet(false);
-  await until(() => !win.isFocusable(), 3000);
+  await js(set, "[...document.querySelectorAll('.desk-settings .textbtn')].find((b) => b.textContent === '닫기').click()");
+  const closed = await gone();
   const interactiveAfterClose = win.isFocusable();
   const atBottomAfterClose = await until(bottom, 3000);
-  // 입력이 끝나면 켜 둔 단축키(하나)가 다시 등록된다.
+  // 설정 창이 닫히면 켜 둔 단축키(하나)가 다시 등록된다.
   const registeredAfterClose = await until(() => registered() === 1, 3000) ? 1 : registered();
   const hotkey = { accelerator: saved.accelerator, state: hotkeyState, registered: globalShortcut.isRegistered(HIDE_KEY) };
 
@@ -1060,7 +1201,9 @@ async function settings(_rt: Runtime, desk: Desk): Promise<Result> {
   const dragBoxOk = boxOnPress === null && boxOnDrag !== null && boxOnDrag.every((v, i) => Math.abs(v - boxWant[i]) <= 1) && boxAfter === null && !dragBox.active;
   await js(win, "delete document.documentElement.dataset.skin; 1");
 
-  // 입력 중에 화면이 사라지면(창을 없애고 다시 만드는 길) 멈춘 단축키가 다시 등록되고 창은 입력을 받지 않는다.
+  // 입력 중에 화면이 사라지면(창을 없애고 다시 만드는 길) 멈춘 단축키가 다시 등록되고 창은 입력을 받지 않는다. 떠 있던 설정 창도 없어진다.
+  desk.runAction('settings');
+  const openBeforeRecreate = (await openedWindow()) !== null;
   await js(win, 'window.calfifDesktop.setInteractive(true)');
   const pausedBeforeRecreate = await until(() => win.isFocusable() && registered() === 0, 3000);
   const createdBefore = windowsCreated();
@@ -1070,18 +1213,19 @@ async function settings(_rt: Runtime, desk: Desk): Promise<Result> {
   if (win2) await until(async () => (await js(win2, RENDERED)) === 'calendar', 15000);
   const registeredAfterRecreate = await until(() => registered() === 1, 3000) ? 1 : registered();
   const focusableAfterRecreate = win2 ? win2.isFocusable() : null;
+  const settingsGoneAfterRecreate = settingsWindow.current() === null && BrowserWindow.getAllWindows().length === 1;
 
-  // 첫 시작의 순서: 열린 설정 위에서 페이지를 다시 불러와도, 새 페이지가 다시 열어 입력을 요청하면 그 요청이 남는다(되돌리기가 늦지 않다).
+  // 창을 열지 못할 때 쓰는 달력 안의 상자(#settings)로 본다. 첫 시작의 순서: 열린 설정 위에서 페이지를 다시 불러와도, 새 페이지가 다시 열어 입력을 요청하면 그 요청이 남는다(되돌리기가 늦지 않다).
   let reloadFocusable: boolean | null = null;
   let reloadRegistered: number | null = null;
   if (win2) {
     const sheetOn = (open: boolean) => until(async () => ((await js(win2, "!!document.querySelector('.desk-settings')")) as boolean) === open, 5000);
-    sendCommand({ type: 'openSettings' });
+    await js(win2, "location.hash = 'settings'");
     await sheetOn(true);
     win2.webContents.reload();
     await until(async () => (await js(win2, RENDERED)) === 'calendar', 15000);
     if (!(await sheetOn(true))) {
-      sendCommand({ type: 'openSettings' });
+      await js(win2, "location.hash = 'settings'");
       await sheetOn(true);
     }
     await until(() => win2.isFocusable() && registered() === 0, 3000);
@@ -1096,16 +1240,26 @@ async function settings(_rt: Runtime, desk: Desk): Promise<Result> {
   desk.applySystem({ hideHotkey: { accelerator: HIDE_KEY, enabled: false } });
   const noneRegistered = registered() === 0;
 
-  const fields = { before, moved, far, again, opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, tabs, skins, interactiveWhileOpen, cellBg, savedTransparency, hotkey, registeredWhileInteractive, registeredWhileInteractiveAfterApply, registeredAfterClose, pausedBeforeRecreate, registeredAfterRecreate, focusableAfterRecreate, reloadFocusable, reloadRegistered, startSwitchDisabled, noneRegistered, closed, dragBox, interactiveAfterClose, atBottomAfterClose, loginItemCalls };
+  const fields = { opened, openedMs, place, wantedPlace, tabs, calendarUntouched, bridgeInWindow, windowTitle, taskbar, small, wide, maximized, photo, dark, light, hits, target, movedTo, onOther, saved1, reloadBlocked, closeButton, again, minimum, closedByOs, flushed, raisedAgain, quickSaved, onTopTogether, aboveAfterInput, aboveAfterHide, adjustOff, aboveWhileAdjust, adjustOn, onTopOff, focusKept, skins, cellBg, savedTransparency, hotkey, focused, registeredWhileFocused, registeredWhileFocusedAfterApply, registeredAfterClose, openBeforeRecreate, settingsGoneAfterRecreate, pausedBeforeRecreate, registeredAfterRecreate, focusableAfterRecreate, reloadFocusable, reloadRegistered, startSwitchDisabled, noneRegistered, closed, dragBox, interactiveAfterClose, atBottomAfterClose, nestedNativeCalls: nestedNativeCalls(), loginItemCalls };
   const checks = {
-    opened, sheetDragged, sheetClamped, sheetRemembered, closeStillWorks, dragBoxOk, tabs: JSON.stringify(tabs) === JSON.stringify(['캘린더', '셀', '테마', '글꼴 및 색상', '고급', '계정']), interactiveWhileOpen,
-    skins: JSON.stringify(skins) === JSON.stringify(['paper paper 10px', 'night night 8px', 'city city 3px', 'city3d city3d 5px', 'skyline skyline 4px', 'window window 4px', 'cyber cyber 2px', 'sea sea 12px', 'wave wave 10px', 'dusk dusk 9px', 'reef reef 12px', 'forest forest 7px', 'mist mist 6px', 'lake lake 8px', 'alps alps 8px', 'peak peak 7px', 'fjord fjord 8px', 'falls falls 10px', 'cloudsea cloudsea 10px', 'canyon canyon 4px', 'dunes dunes 8px', 'salt salt 6px', 'mirror mirror 12px', 'steppe steppe 10px', 'ridge ridge 9px', 'road road 4px', 'field field 8px', 'space space 14px', 'galaxy galaxy 6px', 'aurora aurora 8px', 'nebula nebula 6px', 'clouds clouds 14px', 'blossom blossom 12px', 'beach beach 12px', 'maple maple 5px', 'snow snow 6px', ' default 4px']),
+    opened, place: equal(place, wantedPlace), dragBoxOk, tabs: JSON.stringify(tabs) === JSON.stringify(['캘린더', '셀', '테마', '글꼴 및 색상', '고급', '계정']),
+    calendarUntouched: calendarUntouched.noSheet && calendarUntouched.notFocusable && calendarUntouched.atBottom && calendarUntouched.hash === '',
+    bridgeInWindow: bridgeInWindow === 'undefined', windowTitle: windowTitle === 'CalendarFIF 설정', taskbar,
+    fills: small.fills && wide.fills, moreCards: wide.columns > small.columns, dark: dark.scheme === 'dark' && dark.bg !== light.bg && light.scheme === 'light',
+    dragByBar: hits.bar === 2 && hits.close === 1 && hits.inside === 1, resizeByEdges: hits.left === 10 && hits.right === 11 && hits.top === 12 && hits.bottom === 15 && hits.corner === 17,
+    moved: equal(movedTo, target) && onOther !== false, savedBounds: saved1, remembered: equal(again, movedTo), minimum: minimum[0] === SETTINGS_MIN.width && minimum[1] === SETTINGS_MIN.height,
+    maximized: Math.abs(full.width - fullArea.width) <= 1 && Math.abs(full.height - fullArea.height) <= 1 && Math.abs(full.x - fullArea.x) <= 1 && Math.abs(full.y - fullArea.y) <= 1 && Math.abs(inner[0] - fullArea.width) <= 1 && equal(maximized.saved, movedTo),
+    photo: photo.fills && photo.bg === small.bg,
+    reloadBlocked, closeButton, closedByOs, flushed: flushed === '102030', raisedAgain, quickSaved, onTopTogether, aboveAfterInput, aboveAfterHide, adjustOff, aboveWhileAdjust: aboveWhileAdjust !== false, adjustOn, onTopOff,
+    // 다른 창에서 일하고 있어 Windows가 초점을 주지 않았으면(ready가 false) 볼 수 없다.
+    focusKept: (!focusKept.ready || (focusKept.settings && !focusKept.decoy)) && focusKept.bottom,
+    skins: JSON.stringify(skins) === JSON.stringify(SKIN_RESULTS),
     cellBg: cellBg === 'rgba(20, 24, 32, 0.7)', savedTransparency: savedTransparency === 30,
     hotkey: hotkey.accelerator === HIDE_KEY && hotkey.state === 'ok' && hotkey.registered, startSwitchDisabled,
-    registeredWhileInteractive: registeredWhileInteractive === 0 && registeredWhileInteractiveAfterApply === 0, registeredAfterClose: registeredAfterClose === 1,
-    pausedBeforeRecreate, registeredAfterRecreate: registeredAfterRecreate === 1, focusableAfterRecreate: focusableAfterRecreate === false,
+    registeredWhileFocused: registeredWhileFocused === 0 && registeredWhileFocusedAfterApply === 0, registeredAfterClose: registeredAfterClose === 1,
+    openBeforeRecreate, settingsGoneAfterRecreate, pausedBeforeRecreate, registeredAfterRecreate: registeredAfterRecreate === 1, focusableAfterRecreate: focusableAfterRecreate === false,
     reloadFocusable: reloadFocusable === true, reloadRegistered: reloadRegistered === 0, noneRegistered, closed,
-    interactiveAfterClose: interactiveAfterClose === false, atBottomAfterClose, loginItemCalls: loginItemCalls === 0,
+    interactiveAfterClose: interactiveAfterClose === false, atBottomAfterClose, nestedNativeCalls: nestedNativeCalls() === 0, loginItemCalls: loginItemCalls === 0,
   };
   return { fields, checks };
 }

@@ -23,6 +23,7 @@ afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, f
 const PICKED: DesktopSettings = {
   version: 1, bounds: { 'a|b': { x: -1920, y: 0, width: 800, height: 600 } }, contentHidden: true, alwaysOnTop: true,
   hideHotkey: { accelerator: 'Ctrl+Alt+J', enabled: true }, contentHotkey: { accelerator: 'Alt+F9', enabled: true }, startWithWindows: false,
+  settingsWindow: { k: { x: 2000, y: 40, width: 700, height: 800 } },
 };
 
 // 도는 중에 %TEMP%가 비워지면 그 시험만 새 폴더로 다시 돈다(2026-12-23에 %TEMP%가 통째로 비워진 일이 있었다).

@@ -64,6 +64,30 @@ export function resolveBounds(saved: Record<string, Rect>, displays: DisplayInfo
   return own ? clampBounds(own, displays.map((d) => d.workArea)) : defaultBounds(displays);
 }
 
+/** 따로 뜨는 설정 창의 처음 크기와 가장 작은 크기. */
+export const SETTINGS_SIZE = { width: 560, height: 700 };
+export const SETTINGS_MIN = { width: 420, height: 360 };
+
+// 설정 창을 띄울 자리: 옮겨 둔 자리와 크기(없으면 달력 가운데의 기본 크기)를, 가장 많이 걸친 모니터 안에 통째로 들어오게 맞춘다.
+// 그 모니터가 빠졌으면 가장 가까운 모니터에 뜬다. 달력(clampBounds)은 80px만 남겨도 되지만, 설정 창은 부를 때마다 다 보여야 한다.
+export function settingsBounds(saved: Rect | null, calendar: Rect, workAreas: Rect[]): Rect {
+  const r = saved ?? {
+    x: Math.round(calendar.x + (calendar.width - SETTINGS_SIZE.width) / 2),
+    y: Math.round(calendar.y + (calendar.height - SETTINGS_SIZE.height) / 2),
+    ...SETTINGS_SIZE,
+  };
+  if (workAreas.length === 0) return r;
+  const wa = targetWorkArea(r, workAreas);
+  const width = between(r.width, SETTINGS_MIN.width, Math.max(SETTINGS_MIN.width, wa.width));
+  const height = between(r.height, SETTINGS_MIN.height, Math.max(SETTINGS_MIN.height, wa.height));
+  return {
+    x: between(r.x, wa.x, Math.max(wa.x, wa.x + wa.width - width)),
+    y: between(r.y, wa.y, Math.max(wa.y, wa.y + wa.height - height)),
+    width,
+    height,
+  };
+}
+
 export function applyDrag(base: Rect, kind: DragKind, dx: number, dy: number, workAreas: Rect[]): Rect {
   if (kind === 'move') return clampBounds({ ...base, x: base.x + dx, y: base.y + dy }, workAreas);
   let { x, y, width, height } = base;

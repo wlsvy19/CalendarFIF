@@ -18,6 +18,8 @@ type Props = {
   bridge: CalfifDesktop | null;
   account: AccountProps;
   page?: SettingsPage;
+  /** root가 따로 뜨는 설정 창(settingsWindow.ts)의 문서다. 덮개 없이 창을 채우고, 옮기기와 크기 조절은 창이 한다. */
+  windowed?: boolean;
   onClose(): void;
 };
 
@@ -130,15 +132,17 @@ function rangeInput(label: string, min: number, max: number, step: number, value
 export function mountDesktopSettings(
   root: HTMLElement,
   props: Props,
-): { destroy(): void; showPage(page: SettingsPage): void; setManageUsers: AccountSection['setManageUsers'] } {
-  const previouslyFocused = document.activeElement as HTMLElement | null;
+): { destroy(): void; showPage(page: SettingsPage): void; /** 적고 아직 반영하지 않은 바른 색을 반영한다(창이 닫히는 때). */ flush(): void; setManageUsers: AccountSection['setManageUsers']; pendingChanged: AccountSection['pendingChanged'] } {
+  const windowed = props.windowed === true;
+  const doc = root.ownerDocument;
+  const previouslyFocused = doc.activeElement as HTMLElement | null;
   let cur = props.appearance;
   let destroyed = false;
 
   const scrim = el('div', 'scrim');
-  const sheet = el('div', 'sheet settings desk-settings');
+  const sheet = el('div', windowed ? 'sheet settings desk-settings in-window' : 'sheet settings desk-settings');
   sheet.setAttribute('role', 'dialog');
-  sheet.setAttribute('aria-modal', 'true');
+  if (!windowed) sheet.setAttribute('aria-modal', 'true');
   sheet.setAttribute('aria-labelledby', 'settingsTitle');
   sheet.tabIndex = -1;
   sheet.innerHTML = `
@@ -264,7 +268,7 @@ export function mountDesktopSettings(
   brightness.help('메모 편집 화면과 설정 창의 밝기입니다. 테마와 따로 고릅니다.');
 
   // 글꼴 및 색상 쪽
-  const hexCommits: (() => boolean)[] = [];
+  const hexCommits: { commit(): boolean; reveal(): void }[] = [];
   const colorRow = (label: string, get: () => string, put: (hex: string) => void, withNone: boolean, extra?: HTMLElement): void => {
     const row = add('font', makeRow(label));
     const button = el('button', 'color-btn');
@@ -317,12 +321,14 @@ export function mountDesktopSettings(
       paint();
       return true;
     };
-    hexCommits.push(() => {
-      if (commitHex()) return true;
-      showPage('font'); // 닫기 전에 잘못 적은 칸을 보여 준다
-      picker.hidden = false;
-      hex.focus();
-      return false;
+    hexCommits.push({
+      commit: commitHex,
+      // 닫기 전에 잘못 적은 칸을 보여 준다
+      reveal: () => {
+        showPage('font');
+        picker.hidden = false;
+        hex.focus();
+      },
     });
     hex.addEventListener('change', commitHex);
     hexLabel.append(el('span', 'srow-hex-label', '직접 입력'), hex);
@@ -483,6 +489,18 @@ export function mountDesktopSettings(
   });
   start.disabled = true;
   startRow.ctl.append(start);
+  // 따로 뜬 창은 오래 떠 있을 수 있고, 그동안 앱 메뉴에서도 이 값을 바꿀 수 있다. 창이 앞으로 올 때 다시 읽는다. 읽지 못하면 그대로 둔다.
+  const rereadStart = (): void => {
+    if (!bridge || start.disabled) return;
+    queue = queue.then(() => bridge.getSystem()).then(
+      (state) => {
+        if (!destroyed) start.checked = state.settings.startWithWindows === true;
+      },
+      () => {},
+    );
+  };
+  const view = windowed ? doc.defaultView : null;
+  view?.addEventListener('focus', rereadStart);
   if (!bridge) startRow.help(BROWSER_ONLY);
   else {
     void bridge.getSystem().then(
@@ -553,11 +571,14 @@ export function mountDesktopSettings(
   const closeBtn = sheet.querySelector<HTMLButtonElement>('.textbtn.end')!;
   // 적고 아직 반영하지 않은 16진수 값은 닫기 전에 반영한다. 잘못된 값이 있으면 닫지 않고 오류를 보인다.
   const requestClose = (): void => {
-    if (hexCommits.map((commit) => commit()).every(Boolean)) props.onClose();
+    const wrong = hexCommits.filter((h) => !h.commit());
+    if (wrong.length === 0) props.onClose();
+    else for (const h of wrong) h.reveal();
   };
   closeBtn.addEventListener('click', requestClose);
   scrim.addEventListener('click', requestClose);
-  sheet.addEventListener('keydown', (e) => {
+  // 따로 뜨는 창에서는 빈 곳을 눌러 초점이 문서로 가도 Esc와 Tab이 듣게 문서에서 받는다. 창이 닫히면 문서와 함께 없어진다.
+  const onKey = (e: KeyboardEvent): void => {
     if (e.isComposing) return;
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -570,30 +591,41 @@ export function mountDesktopSettings(
     );
     const first = stops[0];
     const last = stops[stops.length - 1];
-    if (e.shiftKey && (document.activeElement === first || document.activeElement === sheet)) {
+    if (e.shiftKey && (doc.activeElement === first || doc.activeElement === sheet)) {
       e.preventDefault();
       last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
+    } else if (!e.shiftKey && doc.activeElement === last) {
       e.preventDefault();
       first.focus();
     }
-  });
+  };
+  if (windowed) doc.addEventListener('keydown', onKey);
+  else sheet.addEventListener('keydown', onKey);
 
-  root.append(scrim, sheet);
-  document.documentElement.classList.add('sheet-open');
+  if (windowed) root.append(sheet);
+  else {
+    root.append(scrim, sheet);
+    doc.documentElement.classList.add('sheet-open');
+  }
   sheet.focus();
-  const drag = makeDraggable(sheet, sheet.querySelector<HTMLElement>('.sheet-bar')!, settingsMemory);
+  const drag = windowed ? null : makeDraggable(sheet, sheet.querySelector<HTMLElement>('.sheet-bar')!, settingsMemory);
 
   return {
     showPage,
     setManageUsers: account.setManageUsers,
+    pendingChanged: account.pendingChanged,
+    flush() {
+      for (const h of hexCommits) h.commit();
+    },
     destroy() {
       destroyed = true;
-      drag.destroy();
-      document.documentElement.classList.remove('sheet-open');
+      if (windowed) doc.removeEventListener('keydown', onKey);
+      view?.removeEventListener('focus', rereadStart);
+      drag?.destroy();
+      if (!windowed) doc.documentElement.classList.remove('sheet-open');
       scrim.remove();
       sheet.remove();
-      if (previouslyFocused?.isConnected) previouslyFocused.focus({ preventScroll: true });
+      if (!windowed && previouslyFocused?.isConnected) previouslyFocused.focus({ preventScroll: true });
     },
   };
 }

@@ -1,4 +1,6 @@
-// 화면(renderer)은 타입만 쓰고, preload와 메인은 CH도 쓴다.
+// 화면(renderer)은 타입과 SETTINGS_FRAME만 쓰고, preload와 메인은 CH도 쓴다.
+/** 화면이 window.open으로 여는 설정 창의 이름. 메인은 이 이름의 빈 창 하나만 허락한다. */
+export const SETTINGS_FRAME = 'calfif-settings';
 export const CH = {
   interactive: 'calfif:interactive',
   menu: 'calfif:menu',

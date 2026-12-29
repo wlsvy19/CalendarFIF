@@ -9,6 +9,7 @@ import { CSP, contentType, isAppUrl, resolveAppPath } from './protocol';
 import { BottomLimiter, CrashBackoff, PageInput, Reattacher, adjustStep, isAtBottom, isBlockedKey, leavesPage, ownerStatus, shouldKeepBottom } from './policy';
 import type { Runtime } from './runtime';
 import { loadDesktopSettings, saveDesktopSettings, type DesktopSettings } from './settings';
+import { createSettingsWindow } from './settingsWindow';
 import { adoptWindow, findProgman, getExStyle, isWindow, sendToBottom, setTopmost, setToolStyle, windowsBelow, type Hwnd } from './win32';
 
 const WM_WINDOWPOSCHANGED = 0x47;
@@ -62,7 +63,7 @@ function toBottom(hwnd: Hwnd): boolean {
 }
 
 // 창 상태가 바뀌었음을 알리는 곳(트레이 메뉴가 다시 만든다).
-export const events = { onChange: (): void => {}, onPageGone: (): void => {} };
+export const events = { onChange: (): void => {}, onPageGone: (): void => {}, onSettingsFocus: (_on: boolean): void => {} };
 
 const pageInput = new PageInput();
 
@@ -71,6 +72,7 @@ const pageInput = new PageInput();
 // 로그인 화면 같은 새 페이지의 보고는 그 뒤에 와서 유지된다. 지금 창이 아닌 창의 늦은 사건과 끝내는 중에는 하지 않는다.
 function pageGone(win: BrowserWindow, navigation: boolean): void {
   if (quitting || win !== current) return;
+  settingsWindow.destroy(); // 설정 창의 내용은 이 화면의 스크립트가 움직였다
   if (navigation ? pageInput.navigationStart() : pageInput.reset(pageInput.generation)) {
     windowState.interactive = false;
     if (!win.isDestroyed()) endInput(win);
@@ -160,6 +162,7 @@ function keepTop(win: BrowserWindow): void {
   if ((getExStyle(currentHwnd) & WS_EX_TOPMOST) !== 0) return;
   blocked.topReasserts += 1;
   setTopmost(currentHwnd, true);
+  settingsWindow.follow();
 }
 
 // 기다리는 다시 해 보기는 하나뿐이다. 창이 없어지거나 앱이 끝나면 clearTimers가 지운다.
@@ -189,9 +192,10 @@ function setFocusable(win: BrowserWindow, on: boolean): void {
 // 입력을 받는 상태가 끝났다(편집이나 설정을 닫음, 화면이 사라짐). 사용자가 한 동작 뒤이므로 맨 아래로 보내는 횟수를
 // 처음부터 세고, 다음 턴에 맨 아래인지 본다.
 function endInput(win: BrowserWindow): void {
-  setFocusable(win, false);
+  settingsWindow.keepFocus(() => setFocusable(win, false));
   limiter.reached();
   scheduleKeepBottom();
+  settingsWindow.follow();
 }
 
 export function setInteractive(on: boolean): void {
@@ -216,6 +220,25 @@ export function displayInfos(): DisplayInfo[] {
   return screen.getAllDisplays().map((d) => ({ bounds: d.bounds, workArea: d.workArea, primary: d.id === primary }));
 }
 const workAreas = (): Rect[] => displayInfos().map((d) => d.workArea);
+
+// 따로 뜨는 설정 창(settingsWindow.ts). 이 창이 떠 있어도 달력은 바탕화면에 그대로 있고 마우스도 전처럼 흘려보낸다.
+export const settingsWindow = createSettingsWindow({
+  saved: () => {
+    const key = layoutKey(displayInfos());
+    return Object.hasOwn(settings.settingsWindow, key) ? settings.settingsWindow[key] : null;
+  },
+  save: (bounds) => {
+    const displays = displayInfos();
+    if (displays.length > 0) updateSettings({ settingsWindow: { ...settings.settingsWindow, [layoutKey(displays)]: bounds } });
+  },
+  calendar: () => getWindow()?.getBounds() ?? screen.getPrimaryDisplay().workArea,
+  workAreas,
+  onTop: () => getWindow()?.isAlwaysOnTop() ?? false,
+  onFocus: (on) => events.onSettingsFocus(on),
+  onBlocked: () => {
+    blocked.popups += 1;
+  },
+});
 
 // 설정을 바꾸고 저장한다. 설정은 모두 이 길로만 쓴다.
 export function updateSettings(patch: Partial<DesktopSettings>): void {
@@ -284,6 +307,7 @@ export function startAdjust(): void {
     windowState.hidden = false; // 조정하려고 보인 캘린더는 숨김이 풀린 것으로 둔다
     win.showInactive();
   }
+  settingsWindow.follow();
   sendAdjust(win, true);
 }
 
@@ -327,6 +351,7 @@ export function finishAdjust(apply: boolean, event: 'finish' | 'reload' = 'finis
   windowState.alwaysOnTop = settings.alwaysOnTop;
   limiter.reached(); // 사용자가 직접 한 동작 뒤이므로 맨 아래로 보내는 횟수를 처음부터 센다.
   keepBottom();
+  settingsWindow.follow();
   sendAdjust(win, false);
   sendHoles();
   if (layoutPending) scheduleLayout(); // 조정 중에 온 화면 구성 변화를 이제 반영한다
@@ -659,6 +684,7 @@ export function createDesktopWindow(): BrowserWindow {
   const old = getWindow();
   clearTimers(); // 옛 창의 타이머는 새 창에 쓰지 않는다
   if (old) {
+    settingsWindow.destroy();
     current = null; // closed 처리기가 예기치 않은 닫힘으로 보지 않게 먼저 뗀다. destroy()는 close 사건을 내지 않는다.
     old.destroy();
   }
@@ -699,6 +725,7 @@ export function createDesktopWindow(): BrowserWindow {
   win.once('ready-to-show', once);
   setTimeout(once, ATTACH_FALLBACK_MS);
 
+  settingsWindow.attach(win.webContents); // installSecurity가 모든 창을 막아 둔 것 위에 설정 창 하나만 연다
   win.webContents.on('render-process-gone', () => {
     finishAdjust(false, 'reload');
     pageGone(win, false);
@@ -776,6 +803,7 @@ export function showWindow(): void {
   if (win && mode !== null && !win.isVisible()) win.showInactive();
   if (win) resetMouse(win);
   keepBottom();
+  settingsWindow.follow();
   pushMouse();
 }
 
@@ -799,6 +827,7 @@ export function setAlwaysOnTop(on: boolean): void {
   if (!win || windowState.adjusting) return;
   windowState.alwaysOnTop = on;
   win.setAlwaysOnTop(on);
+  settingsWindow.follow();
   if (!on) {
     limiter.reached();
     keepBottom();

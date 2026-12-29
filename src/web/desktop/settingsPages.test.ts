@@ -304,3 +304,74 @@ it('밝기(메모 편집 화면과 설정 창)는 테마 쪽에 있고 테마와
   radio[2].click();
   expect(onAppearance).toHaveBeenLastCalledWith({ ...DEFAULT_APPEARANCE, theme: 'dark' });
 });
+
+// 따로 뜨는 창(settingsWindow.ts) 안에 그릴 때. 달력의 문서에는 손대지 않고, 초점과 키는 그 창의 문서에서 본다.
+function mountWindowed(over: Partial<Parameters<typeof mountDesktopSettings>[1]> = {}) {
+  const doc = document.implementation.createHTMLDocument('');
+  const onClose = vi.fn();
+  const onAppearance = vi.fn();
+  const handle = mountDesktopSettings(doc.body, { appearance: DEFAULT_APPEARANCE, onAppearance, bridge: new FakeBridge(), onClose, windowed: true,
+    account: { email: 'a@example.com', pending: 0, storageOk: true, corruptFound: false, onSignOut: vi.fn() }, ...over });
+  return { doc, onClose, onAppearance, handle };
+}
+it('따로 뜨는 창: 덮개가 없고 창을 채우고, 달력 문서는 그대로다. 제목 줄은 창이 끌므로 상자 끌기를 붙이지 않는다', () => {
+  document.documentElement.classList.remove('sheet-open');
+  const { doc } = mountWindowed();
+  const sheet = doc.querySelector('.desk-settings')!;
+  expect([doc.querySelector('.scrim'), sheet.classList.contains('in-window'), sheet.getAttribute('aria-modal')]).toEqual([null, true, null]);
+  expect(sheet.querySelector('.sheet-bar')!.classList.contains('drag-handle')).toBe(false);
+  expect(document.documentElement.classList.contains('sheet-open')).toBe(false);
+  tab(doc.body, '테마').click(); // 덮개가 없어도 쪽을 바꿀 수 있다
+  expect(labels(doc.body)).toEqual(['테마', '밝기']);
+});
+it('따로 뜨는 창: 초점이 어디에 있든 Esc는 닫고, 단축키 칸 안에서는 받기만 그만둔다', () => {
+  const { doc, onClose } = mountWindowed();
+  const esc = (el: Element) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  esc(doc.querySelector('input.hotkey')!);
+  expect(onClose).not.toHaveBeenCalled();
+  esc(doc.body);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+it('따로 뜨는 창: 창이 닫힐 때 적어 둔 바른 색은 반영하고 잘못된 색은 버린다', () => {
+  const { doc, onAppearance, handle } = mountWindowed();
+  const hex = (label: string) => row(doc.body, label).querySelector<HTMLInputElement>('input.hex')!;
+  hex('캘린더 배경').value = 'zz';
+  hex('휴일 배경색').value = '#00ff7f';
+  handle.flush();
+  expect(onAppearance).toHaveBeenCalledTimes(1);
+  expect(onAppearance).toHaveBeenLastCalledWith({ ...DEFAULT_APPEARANCE, restBg: '00FF7F' });
+});
+it('따로 뜨는 창: 떠 있는 동안 메뉴에서 바꾼 "Windows 시작 시 실행"을 창이 앞으로 올 때 다시 읽는다', async () => {
+  const doc = document.implementation.createHTMLDocument('');
+  const view = new EventTarget();
+  Object.defineProperty(doc, 'defaultView', { value: view });
+  const bridge = new FakeBridge();
+  bridge.system = { ...bridge.system, canStartWithWindows: true };
+  const handle = mountDesktopSettings(doc.body, { appearance: DEFAULT_APPEARANCE, onAppearance: vi.fn(), bridge, onClose: vi.fn(), windowed: true,
+    account: { email: 'a@example.com', pending: 0, storageOk: true, corruptFound: false, onSignOut: vi.fn() } });
+  const start = () => row(doc.body, 'Windows 시작 시 실행').querySelector<HTMLInputElement>('input[role="switch"]')!;
+  await vi.waitFor(() => expect(start().disabled).toBe(false));
+  const before = start().checked;
+  bridge.system = { ...bridge.system, settings: { ...bridge.system.settings, startWithWindows: !before } };
+  view.dispatchEvent(new Event('focus'));
+  await vi.waitFor(() => expect(start().checked).toBe(!before));
+  handle.destroy();
+  const calls = bridge.calls.length;
+  view.dispatchEvent(new Event('focus'));
+  await new Promise((r) => setTimeout(r, 10));
+  expect(bridge.calls).toHaveLength(calls);
+});
+it('따로 뜨는 창: 비밀번호를 보내는 동안의 초점을 그 창에서 본다', async () => {
+  let finish: (r: { ok: boolean; message: string }) => void = () => {};
+  const { doc } = mountWindowed({ page: 'account', account: { email: 'a@example.com', pending: 0, storageOk: true, corruptFound: false, onSignOut: vi.fn(),
+    onChangePassword: () => new Promise((r) => { finish = r; }) } });
+  const button = (t: string) => [...doc.querySelectorAll('button')].find((b) => b.textContent === t)!;
+  button('비밀번호 변경').click();
+  const current = doc.querySelector<HTMLInputElement>('input[name="current"]')!;
+  current.focus();
+  expect(doc.activeElement).toBe(current);
+  doc.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+  expect(doc.activeElement).toBe(doc.querySelector('.desk-settings')); // 칸이 잠기는 동안 창 안에 둔다
+  finish({ ok: false, message: '지금 비밀번호가 맞지 않습니다.' });
+  await vi.waitFor(() => expect(doc.activeElement).toBe(current));
+});

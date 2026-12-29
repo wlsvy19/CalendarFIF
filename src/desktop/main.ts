@@ -14,7 +14,7 @@ import { mayClaim, programOf, startupAction, tryLoginItem } from './startup';
 import { buildMenu, createTray, destroyTray, refreshTray } from './tray';
 import {
   beginDrag, dragTo, setPassThrough, events, finishAdjust, getSettings, getWindow, installSecurity, isFromWindow, isHidden, keepBottom, markQuitting, registerAppProtocol,
-  sendCommand, setAlwaysOnTop, setContentHidden, setInteractive, showWindow, signals, startAdjust, startDesktopWindow, toggleHidden, updateSettings,
+  sendCommand, setAlwaysOnTop, setContentHidden, setInteractive, settingsWindow, showWindow, signals, startAdjust, startDesktopWindow, toggleHidden, updateSettings,
 } from './window';
 
 // 빌드할 때 vite.desktop.config.ts가 정한다. 에뮬레이터용으로 꾸린 앱이면 true다.
@@ -40,6 +40,12 @@ const hotkeys = new HotkeyManager({
   unregister: (accelerator) => globalShortcut.unregister(accelerator),
 });
 let hotkeyState: SystemState['hotkeys'] = { hide: 'off', content: 'off' };
+// 화면이 입력을 받는 동안과 설정 창이 앞에 있는 동안은 전역 단축키를 멈춘다(누르는 조합을 화면이 받을 수 있게). 둘 다 끝나면 그때의 설정으로 다시 등록한다.
+const typing = { page: false, settings: false };
+function setTyping(where: keyof typeof typing, on: boolean): void {
+  typing[where] = on;
+  hotkeyState = hotkeys.setPaused(typing.page || typing.settings) ?? hotkeyState;
+}
 
 // Windows 시작 시 실행은 꾸린 앱의 실제 실행에서만 건다.
 // 던지면 적용하지 못한 것으로 보고 false를 돌려준다.
@@ -123,7 +129,8 @@ function perform(action: MenuAction): void {
     case 'adjust': return startAdjust();
     case 'settings':
       showWindow();
-      return sendCommand({ type: 'openSettings' });
+      sendCommand({ type: 'openSettings' });
+      return settingsWindow.focus(); // 이미 열려 있으면 다른 창에 가려져 있을 수 있다
     case 'toggleStart':
       if (rt.manageLoginItem) applySystem({ startWithWindows: loginItemOn() !== true });
       return;
@@ -180,8 +187,7 @@ if (!app.requestSingleInstanceLock()) {
       const value = parseBool(on);
       if (!isFromWindow(e) || value === null) return;
       setInteractive(value);
-      // 입력을 받는 동안은 전역 단축키를 멈춘다(누르는 조합을 화면이 받을 수 있게). 끝나면 그때의 설정으로 다시 등록한다.
-      hotkeyState = hotkeys.setPaused(value) ?? hotkeyState;
+      setTyping('page', value);
     });
     // 창 자리 조정 메시지: 보낸 곳이 앱의 화면이고 값이 맞을 때만 쓴다.
     ipcMain.on(CH.dragStart, (e) => {
@@ -229,8 +235,9 @@ if (!app.requestSingleInstanceLock()) {
     applyHotkeys();
     events.onChange = refresh;
     events.onPageGone = () => {
-      hotkeyState = hotkeys.setPaused(false) ?? hotkeyState; // 화면이 사라져 멈춤을 풀 사람이 없다
+      setTyping('page', false); // 화면이 사라져 멈춤을 풀 사람이 없다
     };
+    events.onSettingsFocus = (on) => setTyping('settings', on);
     createTray(rt.rendererDir, menuState, runAction, () => {
       if (isHidden()) runAction('toggleHidden');
     });

@@ -7,10 +7,15 @@ import { pushSection, type PushSectionDeps } from './pushSection';
 
 export type AccountProps = {
   email: string;
+  /** 대기 중인 편집의 수. 열려 있는 동안 바뀌는 화면(따로 뜨는 설정 창)은 그때의 값을 주는 getter로 준다. */
   pending: number;
   storageOk: boolean;
   corruptFound: boolean;
   onSignOut(): void;
+  /** 로그아웃을 누르면 대기 건수를 보기 전에 부른다(달력에서 적던 메모를 저장한다). */
+  onBeforeSignOut?(): void;
+  /** 로그아웃과 사용자 관리를 지금 할 수 없는 까닭. 있으면 단추 밑에 보이고 하지 않는다. */
+  blockedBy?(): string | null;
   /** 주면 "비밀번호 변경"을 보인다. 결과 문구를 돌려준다. */
   onChangePassword?(current: string, next: string): Promise<{ ok: boolean; message: string }>;
   /** 주면 "사용자 관리" 단추를 보인다(관리자). */
@@ -48,11 +53,13 @@ function passwordField(
     clearTimeout(timer);
   });
   // 처리 중에는 초점이 시트(tabindex -1)에 있어야 Escape와 Tab 가두기가 계속 듣는다.
-  const focusIdle = (holder: HTMLElement | null): boolean => document.activeElement === holder || document.activeElement === document.body || document.activeElement === null;
+  // 초점은 칸이 놓인 문서에서 본다(PC 앱의 설정은 따로 뜨는 창에 있다).
+  const active = (): Element | null => field.ownerDocument.activeElement;
+  const focusIdle = (holder: HTMLElement | null): boolean => active() === holder || active() === field.ownerDocument.body || active() === null;
   const showButton = (): void => {
     clearTimeout(timer);
     const holder = slot.closest<HTMLElement>('[tabindex="-1"]');
-    const hadFocus = slot.contains(document.activeElement) || focusIdle(holder);
+    const hadFocus = slot.contains(active()) || focusIdle(holder);
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'settings-btn';
@@ -89,7 +96,7 @@ function passwordField(
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (current.disabled || disposed) return;
-      const origin = document.activeElement as HTMLElement | null;
+      const origin = active() as HTMLElement | null;
       const holder = form.closest<HTMLElement>('[tabindex="-1"]');
       const hadFocus = form.contains(origin);
       if (hadFocus) holder?.focus({ preventScroll: true });
@@ -148,6 +155,8 @@ export type AccountSection = {
   el: HTMLElement;
   /** 열린 뒤에 관리자인지 알게 되면 부른다: 주면 "사용자 관리"를 제자리(동기화 뒤)에 두고, 안 주면 뺀다. 다른 칸은 그대로다. */
   setManageUsers(onManage: (() => void) | undefined): void;
+  /** 대기 건수(props.pending)가 바뀌었다. 적어 둔 건수를 고치고, 다 올라갔으면 로그아웃을 묻던 것을 거둔다. */
+  pendingChanged(): void;
 };
 
 // 계정, 동기화, (사용자), (비밀번호), (extra), 로그아웃. 웹앱 설정 화면과 PC 앱 설정의 계정 쪽이 함께 쓴다.
@@ -172,17 +181,36 @@ export function accountSection(props: AccountProps, extra?: HTMLElement, onClean
       <button type="button" class="settings-btn danger" hidden>그래도 로그아웃</button>
     </div>`;
   el.querySelector('.settings-email')!.textContent = props.email;
-  el.querySelector('.settings-pending')!.textContent = `대기 중인 편집 ${props.pending}건`;
+  const pendingText = el.querySelector('.settings-pending')!;
+  const showPending = (): void => {
+    pendingText.textContent = `대기 중인 편집 ${props.pending}건`;
+  };
+  showPending();
   el.querySelector<HTMLElement>('.settings-storage')!.hidden = props.storageOk;
   el.querySelector<HTMLElement>('.settings-corrupt')!.hidden = !props.corruptFound;
   const signOutField = el.querySelector('.settings-signout')!;
   const syncField = el.querySelector('.settings-pending')!.closest('.field')!;
   let manage: (() => void) | undefined;
   let users: HTMLElement | null = null;
+  // 막는 까닭이 있으면 누른 단추 밑에 적고 하지 않는다.
+  const note = document.createElement('p');
+  note.className = 'settings-warn settings-blocked';
+  note.setAttribute('role', 'alert');
+  const passes = (field: Element): boolean => {
+    const reason = props.blockedBy?.() ?? null;
+    note.remove();
+    if (reason === null) return true;
+    note.textContent = reason;
+    field.append(note);
+    return false;
+  };
   const setManageUsers = (onManage: (() => void) | undefined): void => {
     manage = onManage;
     if (onManage && !users) {
-      users = usersField(() => manage?.());
+      const field = usersField(() => {
+        if (passes(field)) manage?.();
+      });
+      users = field;
       syncField.after(users);
     } else if (!onManage && users) {
       users.remove();
@@ -202,19 +230,33 @@ export function accountSection(props: AccountProps, extra?: HTMLElement, onClean
   const signOutBtn = el.querySelector<HTMLButtonElement>('.signout')!;
   const forceBtn = el.querySelector<HTMLButtonElement>('.danger')!;
   const confirmText = el.querySelector<HTMLElement>('.settings-confirm')!;
+  const ask = (on: boolean): void => {
+    confirmText.textContent = on ? `아직 올리지 못한 편집이 ${props.pending}건 있습니다. 로그아웃하면 이 기기에 남습니다.` : '';
+    confirmText.hidden = !on;
+    forceBtn.hidden = !on;
+    signOutBtn.hidden = on;
+  };
   signOutBtn.addEventListener('click', () => {
+    if (!passes(signOutField)) return;
+    props.onBeforeSignOut?.();
     if (props.pending <= 0) {
       props.onSignOut();
       return;
     }
-    confirmText.textContent = `아직 올리지 못한 편집이 ${props.pending}건 있습니다. 로그아웃하면 이 기기에 남습니다.`;
-    confirmText.hidden = false;
-    forceBtn.hidden = false;
-    signOutBtn.hidden = true;
+    showPending();
+    ask(true);
     forceBtn.focus();
   });
-  forceBtn.addEventListener('click', () => props.onSignOut());
-  return { el, setManageUsers };
+  forceBtn.addEventListener('click', () => {
+    if (!passes(signOutField)) return;
+    props.onBeforeSignOut?.();
+    props.onSignOut();
+  });
+  const pendingChanged = (): void => {
+    showPending();
+    if (!forceBtn.hidden) ask(props.pending > 0);
+  };
+  return { el, setManageUsers, pendingChanged };
 }
 
 export function mountSettings(
